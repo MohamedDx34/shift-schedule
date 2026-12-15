@@ -1,0 +1,22 @@
+{
+  "name": "starbase-backend",
+  "version": "1.0.0",
+  "description": "Backend for the Starbase employee workspace (Liquid Glass Nebula front-end)",
+  "main": "server.js",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "create-admin": "node scripts/admin-cli.js create-admin",
+    "reset-password": "node scripts/admin-cli.js reset-password"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "compression": "^1.8.2",
+    "express": "^5.3.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}
