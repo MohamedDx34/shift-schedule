@@ -59,7 +59,8 @@ module.exports = function authRoutes({ db, cfg }) {
   /* Sign up = send a request. A Manager of the chosen team (or the Admin) approves it. */
   r.post('/signup', signupLimiter, async (req, res) => {
     const b = req.body ?? {};
-    const id = V.upper(b.id);
+    let id = V.upper(b.id);
+    if (/^\d{3,12}$/.test(id)) id = 'EMP-' + id;
     const name = V.clean(b.name);
     const mobile = V.str(b.mobile).replace(/\s/g, '');
     const email = V.str(b.email).trim();
@@ -101,7 +102,8 @@ module.exports = function authRoutes({ db, cfg }) {
 
   r.post('/login', loginLimiter, async (req, res) => {
     const b = req.body ?? {};
-    const id = V.upper(b.id);
+    let id = V.upper(b.id);
+    if (/^\d{3,12}$/.test(id)) id = 'EMP-' + id;
     const password = V.str(b.password);
     const remember = b.remember === true;
     const fields = {};

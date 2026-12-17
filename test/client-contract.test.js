@@ -69,7 +69,7 @@ before(async () => {
   base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ['server.js'], {
     cwd: ROOT, stdio: 'ignore',
-    env: { ...process.env, NODE_ENV: 'development', PORT: String(port), HOST: '127.0.0.1', DATABASE_PATH: path.join(tmp, 'db.sqlite'), DEMO_MODE: 'true', LOGIN_RATE_MAX: '10000', SIGNUP_RATE_MAX: '10000' },
+    env: { ...process.env, NODE_ENV: 'development', PORT: String(port), HOST: '127.0.0.1', DATABASE_PATH: path.join(tmp, 'db.sqlite'), DEMO_MODE: 'true', FULL_ADMIN_IDS: 'EMP-9000', LOGIN_RATE_MAX: '10000', SIGNUP_RATE_MAX: '10000' },
   });
   for (let i = 0; i < 100; i++) {
     try { if ((await fetch(base + '/api/health')).ok) return; } catch { /* still starting */ }
@@ -153,25 +153,20 @@ describe('the real front-end client against the real server', () => {
     assert.equal(loadClient(jar).user, null);
   });
 
-  it('a Manager and the Admin get the account list in the shape the Employee Accounts page reads', async () => {
-    const mgr = loadClient(makeJar());
-    await mgr.login('EMP-1001', 'demo123'); await mgr.refresh();
-    assert.equal(mgr.user.role, 'Manager');
-    const a = mgr.accounts();
+  it('the full Admin gets the account list in the shape the Employee Accounts page reads', async () => {
+    const adm = loadClient(makeJar());
+    await adm.login('EMP-9000', 'demo123'); await adm.refresh();
+    const a = adm.accounts();
     assert.equal(a.length, 5, 'no team yet, so everyone is in the same group');
     const hana = a.find((x) => x.id === 'EMP-1001');
     assert.deepEqual(Object.keys(hana).sort(), ['branch', 'email', 'id', 'joined', 'name', 'passHash', 'phone', 'role', 'status', 'teamId']);
     assert.equal(hana.teamId, '');
-    assert.equal(mgr.ordersOf('EMP-2481').length, 206, 'the Manager sees the Agent\'s orders');
-
-    const adm = loadClient(makeJar());
-    await adm.login('EMP-9000', 'demo123'); await adm.refresh();
     const t = await adm.request('POST', '/api/teams', { name: 'Night shift' });
     await adm.refresh();
     assert.deepEqual(plain(adm.teamsList()), [{ id: String(t.team.id), name: 'Night shift' }]);
   });
 
-  it('sign-up requests show up for the Manager as pending accounts the page can approve', async () => {
+  it('sign-up requests show up for the full Admin as pending accounts the page can approve', async () => {
     await loadClient(makeJar()).request('POST', '/api/auth/signup', { id: 'EMP-1234', name: 'New Person', mobile: '01011112222', email: 'new@example.com', password: 'Passw0rd!', terms: true, teamId: 1 });
     const adm = loadClient(makeJar());
     await adm.login('EMP-9000', 'demo123'); await adm.refresh();

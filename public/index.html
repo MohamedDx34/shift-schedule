@@ -2966,6 +2966,7 @@ html:root:root body #notifDropdown.dropdown,#notifDropdown .notif-foot,#notifDro
 .lv-tag{height:27px;padding:0 3px 0 10px;font-size:var(--fs-md);font-weight:700;background:color-mix(in srgb,var(--c) 26%,var(--surface));color:color-mix(in srgb,var(--c) 38%,var(--ink-900));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}
 .lv-tag::before{width:8px;height:8px}
 .lv-tag.sel{background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 75%,#FFFFFF));color:#FFFFFF;box-shadow:0 5px 12px -5px var(--c)}
+.lv-tag.lv-migrated{outline:1px dashed color-mix(in srgb,var(--c) 65%,var(--ink-900));outline-offset:-2px}
 .lv-tag.sel::before{background:#FFFFFF}
 button.lv-more{border:0;background:color-mix(in srgb,var(--brand-blue) 14%,var(--surface));color:var(--brand-blue-deep);border-radius:999px;padding:0 10px;height:24px;font-size:var(--fs-sm);font-weight:700;cursor:pointer;font-family:inherit}
 @media (hover:hover){button.lv-more:hover{background:color-mix(in srgb,var(--brand-blue) 24%,var(--surface))}}
@@ -3265,28 +3266,37 @@ html[data-card-size="large"] .dash-grid,html[data-card-size="large"] .mgr-hub:no
 #lvReqSendBtn[disabled]{cursor:not-allowed}
 .lvreq-tag{display:inline-block;font-size:var(--fs-xs);font-weight:700;padding:2px 9px;border-radius:var(--r-pill);background:var(--brand-blue-soft);color:var(--brand-blue-deep);margin-inline-end:8px;vertical-align:1px}
 
-/* ---------- Leave requests: "Waiting approval" bar above the Leaves calendar ---------- */
-.lvreq-wait{margin:0 0 12px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--brand-blue) 30%,var(--border));background:color-mix(in srgb,var(--brand-blue) 6%,var(--surface));border-radius:var(--r-lg)}
+/* ---------- Leave requests: side panel beside the Leaves calendar ---------- */
+.lv-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);gap:16px;align-items:start}
+.lv-main:has(.lvreq-wait[hidden]) .lv-main-calendar{grid-column:1/-1}
+.lv-main-calendar{min-width:0}
+.lvreq-wait{position:sticky;top:12px;display:flex;flex-direction:column;min-width:0;max-height:calc(100vh - 24px);margin:0;padding:12px 14px;border:1px solid color-mix(in srgb,var(--brand-blue) 30%,var(--border));background:color-mix(in srgb,var(--brand-blue) 6%,var(--surface));border-radius:var(--r-lg)}
+.lvreq-wait[hidden]{display:none}
 .lvreq-wait-h{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:var(--fs-md);color:var(--ink-900)}
 .lvreq-wait-n{min-width:26px;height:26px;padding:0 8px;border-radius:var(--r-pill);display:inline-grid;place-items:center;background:var(--brand-grad);color:#FFFFFF;font-weight:700;font-size:var(--fs-sm)}
-.lvreq-wait-list{list-style:none;margin:0;padding:0 0 4px;display:flex;gap:10px;overflow-x:auto}
-.lvreq-item{--c:#2A8F8A;flex:none;display:flex;align-items:center;gap:14px;padding:9px 10px 9px 12px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border);box-shadow:inset 3px 0 0 var(--c)}
+.lvreq-wait-list{list-style:none;margin:0;padding:0 3px 4px 0;display:flex;flex-direction:column;gap:10px;overflow-y:auto;overflow-x:hidden}
+.lvreq-item{--c:#2A8F8A;flex:none;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border);box-shadow:inset 3px 0 0 var(--c)}
 [dir="rtl"] .lvreq-item{box-shadow:inset -3px 0 0 var(--c)}
-.lvreq-who{display:flex;flex-direction:column;gap:3px;min-width:0}
+.lvreq-who{flex:1 1 140px;min-width:0}
 .lvreq-who b{font-size:var(--fs-md);font-weight:700;color:var(--ink-900);white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis}
 .lvreq-who small{display:flex;align-items:center;gap:6px;font-size:var(--fs-sm);font-weight:600;color:var(--ink-500);white-space:nowrap}
 .lvreq-who small .lv-sh{font-size:var(--fs-md);margin:0}
-.lvreq-btns{display:flex;gap:8px}
-.lvreq-btns .btn-primary-sm,.lvreq-btns .btn-ghost{padding:7px 14px;font-size:var(--fs-md)}
+.lvreq-btns{display:flex;flex:1 1 100%;gap:8px}
+.lvreq-btns .btn-primary-sm,.lvreq-btns .btn-ghost{flex:1;padding:7px 10px;font-size:var(--fs-md);white-space:nowrap}
 .lv-open-count{min-width:24px;height:24px;padding:0 8px;border-radius:var(--r-pill);display:inline-grid;place-items:center;background:#FFFFFF;color:var(--brand-blue-fill);font-size:var(--fs-sm);font-weight:700;line-height:1}
 .lv-open-count[hidden]{display:none}
+@media (max-width:1100px){
+  .lv-main{grid-template-columns:minmax(0,1fr)}
+  .lvreq-wait{position:static;max-height:none}
+  .lvreq-wait-list{max-height:420px}
+}
 /* the chip that just landed in the calendar after an Approve: one short pulse, only that chip */
 @media (prefers-reduced-motion:no-preference){
   @keyframes lvLand{0%{box-shadow:0 0 0 0 var(--c)}60%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
   .lv-tag.lv-new{animation:lvLand .9s ease-out 1}
 }
 @media (max-width:640px){
-  .lvreq-item{flex-direction:column;align-items:flex-start;gap:8px}
+  .lvreq-item{align-items:flex-start;gap:8px}
   .lvreq-d{height:38px}
 }
 </style>
@@ -6121,7 +6131,6 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
         </div>
 
         <button class="submit" id="doLogin" type="submit">Sign in</button>
-        <p class="demo" id="demoHint"><span class="nb">Demo agent —</span> <span class="nb">ID: <b>EMP-2481</b> · Password: <b>demo123</b></span><br><span class="nb">Demo manager —</span> <span class="nb">ID: <b>EMP-1001</b> · Password: <b>demo123</b></span><br><span class="nb">Demo admin —</span> <span class="nb">ID: <b>EMP-9000</b> · Password: <b>demo123</b></span></p>
       </form>
 
       <!-- SIGNUP -->
@@ -6486,9 +6495,90 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
             <span class="stat-line" id="mgrHubErrorsDash"></span>
           </button>
 
+          <button class="dash-card" type="button" data-action="accounts" id="dashCardAccounts">
+            <span class="dash-ico ico-users" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </span>
+            <b>Employee Accounts</b>
+            <span class="stat-line" id="acctHubCountDash">Create and monitor accounts</span>
+          </button>
+
         </div>
       </div>
 
+    </div>
+
+    <!-- Primary admin: employee account management -->
+    <div id="dashAccounts" hidden>
+      <button class="back-btn" id="acctBack" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+        Back to dashboard
+      </button>
+      <div class="orders-head">
+        <div><h2>Employee Accounts</h2><p class="dash-sub" id="acctSub">Create, search and manage employee accounts.</p></div>
+        <div class="ret-head-actions">
+          <button class="btn-primary-sm" id="acctCreateBtn" type="button">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            Create account
+          </button>
+        </div>
+      </div>
+      <div class="seg" id="acctTabs" role="tablist" aria-label="Account lists">
+        <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-acct-tab="employees">Employees</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-acct-tab="requests">Requests</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-acct-tab="teams" id="acctTabTeams">Teams</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-acct-tab="audit" id="acctTabAudit">Activity log</button>
+      </div>
+      <div id="acctPanelEmployees">
+        <div class="control" style="margin:16px 0">
+          <input id="mgrAcctSearch" type="search" placeholder="Search employee name or ID" autocomplete="off" aria-label="Search employee accounts">
+        </div>
+        <p class="filter-meta" id="acctCountEmployees"></p>
+        <ul id="mgrAcctList" class="account-grid"></ul>
+      </div>
+      <div id="acctPanelRequests" hidden><ul id="mgrAcctRequests"></ul></div>
+      <div id="acctPanelLeaves" hidden>
+        <p class="filter-meta" id="legacyLeaveMeta"></p>
+        <div class="orders-table-wrap"><table class="orders-table"><thead><tr><th>Employee</th><th>Date</th><th>Note</th><th>Status</th><th></th></tr></thead><tbody id="legacyLeaveBody"></tbody></table></div>
+      </div>
+      <div id="acctPanelTeams" hidden>
+        <div class="row" style="margin:16px 0">
+          <div class="control"><input id="teamNewName" placeholder="New team name" autocomplete="off"></div>
+          <button class="btn-primary-sm" type="button" id="teamAddBtn">Add team</button>
+        </div>
+        <ul id="teamList"></ul>
+      </div>
+      <div id="acctPanelAudit" hidden>
+        <div class="control" style="margin:16px 0"><input id="auditSearch" type="search" placeholder="Search activity" autocomplete="off"></div>
+        <p class="filter-meta" id="auditMeta"></p>
+        <button class="btn-ghost" type="button" id="auditClear">Clear history</button>
+        <div class="orders-table-wrap"><table class="orders-table"><thead><tr><th>Date</th><th>User</th><th>Action</th><th>Details</th></tr></thead><tbody id="auditBody"></tbody></table></div>
+      </div>
+      <div id="acctPanelAtt" hidden></div>
+      <div id="acctPanelFri" hidden></div>
+      <div id="acctPanelSwap" hidden></div>
+    </div>
+
+    <!-- Create-account modal -->
+    <div class="modal-backdrop" id="acctCreateBackdrop" hidden></div>
+    <div class="modal" id="acctCreateModal" hidden role="dialog" aria-modal="true" aria-labelledby="acctCreateTitle">
+      <div class="modal-head"><h3 id="acctCreateTitle">Create employee account</h3><button class="modal-close" id="acctCreateClose" type="button" aria-label="Close">×</button></div>
+      <div class="modal-body">
+        <div class="row">
+          <div class="field"><label for="create-acct-id">Employee ID</label><div class="control"><input id="create-acct-id" placeholder="7028"></div></div>
+          <div class="field"><label for="create-acct-name">Employee name</label><div class="control"><input id="create-acct-name" placeholder="Full name"></div></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="create-acct-phone">Mobile</label><div class="control"><input id="create-acct-phone" inputmode="tel" placeholder="01000000000"></div></div>
+          <div class="field"><label for="create-acct-email">Email</label><div class="control"><input id="create-acct-email" type="email" placeholder="name@workspace.local"></div></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="create-acct-role">Role</label><div class="control is-select"><select id="create-acct-role"><option value="Agent">Employee</option><option value="Manager">Manager</option></select></div></div>
+          <div class="field"><label for="create-acct-team">Team</label><div class="control is-select"><select id="create-acct-team"></select></div></div>
+        </div>
+        <div class="field"><label for="create-acct-pass">Password</label><div class="control"><input id="create-acct-pass" type="password" value="987654321" autocomplete="new-password"><button class="peek" type="button" data-peek="create-acct-pass">Show</button></div></div>
+      </div>
+      <div class="modal-foot"><button class="btn-ghost" id="acctCreateCancel" type="button">Cancel</button><button class="btn-primary-sm" id="acctCreateSave" type="button">Create account</button></div>
     </div>
 
     <!-- Profile view -->
@@ -7069,15 +7159,39 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
             <div class="control lv-limit-in"><input id="lvLimitInput" type="number" inputmode="numeric" min="0" max="99" step="1" placeholder="No limit" autocomplete="off" aria-labelledby="lvLimitLabel" title="Most employees allowed on leave in one day. Leave it empty (or 0) for no limit."></div>
           </div>
         </div>
-        <!-- Waiting approval: leave requests the agents sent. Approve puts the agent on that day of the calendar below. -->
-        <section class="lvreq-wait" id="lvReqWait" data-mo-skip hidden aria-label="Leave requests waiting for approval">
-          <div class="lvreq-wait-h"><b>Waiting approval</b><span class="lvreq-wait-n" id="lvReqWaitCount">0</span></div>
-          <ul class="lvreq-wait-list" id="lvReqWaitList"></ul>
+        <div class="lv-main">
+          <div class="lv-main-calendar">
+            <p class="lv-hint" id="lvHint" aria-live="polite"></p>
+            <div class="lv-cal" id="lvCal" data-mo-skip aria-label="Leaves calendar for this month"></div>
+          </div>
+          <!-- Waiting approval: leave requests the agents sent. Approve puts the agent on that day of the calendar. -->
+          <section class="lvreq-wait" id="lvReqWait" data-mo-skip hidden aria-label="Leave requests waiting for approval">
+            <div class="lvreq-wait-h"><b>Waiting approval</b><span class="lvreq-wait-n" id="lvReqWaitCount">0</span></div>
+            <ul class="lvreq-wait-list" id="lvReqWaitList"></ul>
+          </section>
+        </div>
+
+        <section class="list-card" id="legacyLeaveTableCard" data-mo-skip>
+          <div class="orders-head">
+            <div></div>
+            <div class="ret-head-actions">
+              <select id="legacyLeaveStatusFilter" class="control" aria-label="Filter leave records">
+                <option value="">All statuses</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+          </div>
+          <div class="orders-table-wrap">
+            <table class="orders-table mgr-table">
+              <thead><tr><th>Employee</th><th>Date</th><th>Note</th><th>Status</th></tr></thead>
+              <tbody id="legacyLeaveTableBody"></tbody>
+            </table>
+          </div>
         </section>
 
-        <p class="lv-hint" id="lvHint" aria-live="polite"></p>
-
-        <div class="lv-cal" id="lvCal" data-mo-skip aria-label="Leaves calendar for this month"></div>
       </div>
       </div>
 
@@ -7101,8 +7215,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
           <h3>New request</h3>
 
           <div class="seg req-kind" id="reqKindSeg" role="radiogroup" aria-label="Request type">
-            <button type="button" class="seg-btn active" data-req-kind="permission" role="radio" aria-checked="true">Permission</button>
-            <button type="button" class="seg-btn" data-req-kind="leave" role="radio" aria-checked="false">Leave</button>
+            <button type="button" class="seg-btn" data-req-kind="permission" role="radio" aria-checked="false">Permission</button>
+            <button type="button" class="seg-btn active" data-req-kind="leave" role="radio" aria-checked="true">Leave</button>
           </div>
 
           <div id="permFields">
@@ -7239,8 +7353,16 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   </div>
 </div>
 
-
-
+<!-- Employee account details -->
+<div class="modal-backdrop" id="acctDetBackdrop" hidden></div>
+<div class="modal" id="acctDetModal" hidden role="dialog" aria-modal="true" aria-labelledby="acctDetTitle">
+  <div class="modal-head">
+    <h3 id="acctDetTitle">Account details</h3>
+    <button class="modal-close" id="acctDetClose" type="button" aria-label="Close">×</button>
+  </div>
+  <div class="modal-body" id="acctDetBody"></div>
+  <div class="modal-foot"><button class="btn-primary-sm" id="acctDetDone" type="button">Done</button></div>
+</div>
 
 <!-- Delete confirmation -->
 <div class="modal-backdrop" id="confirmBackdrop" hidden></div>
@@ -7582,7 +7704,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
    account list already known. Everything after that is asynchronous (fetch). */
 (function(){
   "use strict";
-  var API = window.UPApi = { enabled: false, demo: false, user: null, users: [], teams: [], orders: {}, sourcesRecord: null, onUnauthorized: null, _sig: "" };
+  var API = window.UPApi = { enabled: false, demo: false, user: null, users: [], teams: [], orders: {}, sourcesRecord: null, notifications: [], onUnauthorized: null, _sig: "" };
 
   function mkErr(status, body){
     var e = body && body.error ? body.error : {};
@@ -7630,8 +7752,10 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   }
   function paths(user){
     if(!user) return { teams: "/api/teams/public" };
-    if(user.role === "Agent") return { users: "/api/users/directory", teams: "/api/teams", sources: "/api/sources" };
-    return { users: "/api/users", requests: "/api/accounts/requests?status=all", teams: "/api/teams", sources: "/api/sources" };
+    if(user.role === "Agent") return { users: "/api/users/directory", teams: "/api/teams", sources: "/api/sources", notifications: "/api/notifications" };
+    var p = { users: "/api/users", requests: "/api/accounts/requests?status=all", teams: "/api/teams", sources: "/api/sources", notifications: "/api/notifications" };
+    if(["EMP-7023","EMP-7034","EMP-7015"].indexOf(String(user.id).toUpperCase())>=0)p.leaves="/api/leaves";
+    return p;
   }
   function ord(o){
     var r = { id: o.id, number: o.number, amount: o.amount, customerPhone: o.customerPhone || "", payment: o.payment, source: o.source, status: o.status,
@@ -7665,11 +7789,13 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(user && !list.some(function(a){ return a.id === user.id; })) list.push(acc(user));
     if(res.requests) (res.requests.items || []).forEach(function(r){ if(r.status !== "approved") list.push(reqAcc(r)); });
     var teams = res.teams ? (res.teams.items || []).map(function(t){ return { id: String(t.id), name: t.name }; }) : [];
+    API.legacyLeaves = res.leaves ? (res.leaves.items || []) : (API.legacyLeaves || []);
+    API.notifications = res.notifications ? (res.notifications.items || []) : (API.notifications || []);
     var orders = API.orders, sources = API.sourcesRecord;
     if(res.orders){ orders = {}; res.orders.forEach(function(o){ var k = String(o.agentId).toUpperCase(); (orders[k] = orders[k] || []).push(ord(o)); }); }
     if(res.sources) sources = res.sources.record || null;
     if(!user){ orders = {}; sources = null; }
-    var sig = JSON.stringify([list, teams, orders, sources]), changed = sig !== API._sig;
+    var sig = JSON.stringify([list, teams, orders, sources, API.notifications]), changed = sig !== API._sig;
     API._sig = sig; API.user = user; API.users = list; API.teams = teams; API.orders = orders; API.sourcesRecord = sources;
     return changed;
   }
@@ -7678,6 +7804,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   API.ordersOf = function(id){ return JSON.parse(JSON.stringify(API.orders[String(id).toUpperCase()] || [])); };
   API.teamsList = function(){ return API.teams.map(function(t){ return { id: t.id, name: t.name }; }); };
   API.verify = function(pw){ return API.request("POST", "/api/auth/verify-password", { password: pw }).then(function(r){ return !!(r && r.ok); }, function(){ return false; }); };
+  API.createAccount = function(body){ return API.request("POST", "/api/users", body); };
   API.login = function(id, password, remember){ return API.request("POST", "/api/auth/login", { id: id, password: password, remember: !!remember }, { noAuthRedirect: true }); };
   API.logout = function(){ API.user = null; return API.request("POST", "/api/auth/logout", {}, { noAuthRedirect: true }).then(function(){}, function(){}); };
   // Re-read who is signed in and the account / team lists. Resolves true when something changed.
@@ -7851,10 +7978,10 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     // Demo mode: creates the demo accounts below (showDemoHint decides whether their sign-in details are shown).
     // Turned ON for testing — remember to set this back to false (and clear/re-check demo accounts) before
     // going live, so no account with a known password ("demo123") is left active.
-    demoMode: true,
+    demoMode: false,
     // Show the demo sign-in details under the Sign in button.
     // ON for testing: EMP-2481 (agent), EMP-1001 (manager), EMP-9000 (admin), password demo123.
-    showDemoHint: true,
+    showDemoHint: false,
     // Tamper check on stored accounts: an account whose role or password hash was edited by hand
     // (for example in DevTools) falls back to Agent. Set to false while you edit roles manually.
     integrityCheck: true,
@@ -7888,28 +8015,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     mistakeSerialStart: 1
   };
 
-  // Built-in demo accounts (created on first load; every password is demo123)
-  var DEMO = {
-    id: "EMP-2481", name: "Jordan Lee", phone: "01012345678",
-    email: "jordan.lee@workspace.com", role: "Agent",
-    branch: "Mansoura — Branch 3", joined: "2024-02"
-  };
-  // The Admin account: the only one that can promote/demote or delete other accounts (see isAdmin()).
-  // It's a normal seeded demo account here so you can log in and try it, but it's meant to be the one
-  // account that's "yours" — rename/re-email it via Employee Accounts once you're using this for real,
-  // and consider turning CONFIG.demoMode off afterwards so this seed no longer re-appears if deleted.
-  var DEMO_ADMIN = {
-    id: "EMP-9000", name: "Workspace Owner", phone: "01000000000",
-    email: "admin@workspace.com", role: "Admin",
-    branch: "Mansoura — Branch 3", joined: "2022-01"
-  };
-  var DEMO_ACCOUNTS = [
-    DEMO,
-    { id: "EMP-2502", name: "Mona Adel", phone: "01098765432", email: "mona.adel@workspace.com", role: "Agent", branch: "Mansoura — Branch 3", joined: "2024-05" },
-    { id: "EMP-2517", name: "Omar Khaled", phone: "01187654321", email: "omar.khaled@workspace.com", role: "Agent", branch: "Mansoura — Branch 3", joined: "2025-01" },
-    { id: "EMP-1001", name: "Hana Mostafa", phone: "01234567890", email: "hana.mostafa@workspace.com", role: "Manager", branch: "Mansoura — Branch 3", joined: "2022-09" },
-    DEMO_ADMIN
-  ];
+  var DEMO_ACCOUNTS = [];
 
   var MSG = {
     eId: "Enter your employee ID in the format EMP-0000.",
@@ -9752,7 +9858,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   $("#s-pass2").addEventListener("input", checkPassMatch);
   $("#terms").addEventListener("change", function(){ $("#e-terms").classList.remove("show"); });
 
-  var reId = /^EMP-\d{4}$/i;
+  var reId = /^(?:EMP-\d{4}|\d{3,12})$/i;
   var reMail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   var rePhone = /^01\d{9}$/;
 
@@ -9926,7 +10032,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   }
   function showView(view){
     if(!currentUser) return;   // the dashboard is only reachable while signed in
-    if(/^(?:dashboard|orders|orderhistory|autoreview|followup|retention|retentionhistory|search|location|leads|taskdist|break|attendance|accounts)$/.test(view)) view = "home";   // pages that were removed
+    if(/^(?:dashboard|orders|orderhistory|autoreview|followup|retention|retentionhistory|search|location|leads|taskdist|break|attendance)$/.test(view)) view = "home";   // pages that were removed
     if((view === "manager" || view === "accounts") && !isManager(currentUser)) view = "home";   // Manager + Employee Accounts: managers only
     if(view === "myeval" && isManager(currentUser)) view = "home";
     if(view === "leads" && isManager(currentUser)) view = "home";   // Leads: agents only (managers get Lead Distributor)   // My Evaluation: agents only (managers are the ones who grade)
@@ -10287,6 +10393,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     ensureNotifyPermission();
     currentUser = acc;
     prefs = loadPrefs(acc.id);   // before consumeNotice(): the Notifications switch decides whether it may pop up
+    if(API.enabled)syncServerNotifications();
     session.set("up_session", acc.id + "|" + (acc.sig || ""));
     presenceStart();
     audit("Signed in", "");
@@ -10307,7 +10414,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     purgeOldBreakHistory();
     lvViewMonth = null;
     permPickedMinutes = null; permPickedWhen = null;
-    lvReqPickedShift = null; lvReqPickedDay = null; reqKind = "permission";
+    lvReqPickedShift = null; lvReqPickedDay = null; reqKind = "leave";
     consumeNotice();
     catchUpFollowups();   // follow-up changes that happened while this account was away
     lvDecisionCatchUp();  // leave requests a Manager approved / rejected while I was away
@@ -10342,6 +10449,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     ensureNotifyPermission();
     var btn = this, ok = true;
     var id = $("#l-id").value.trim().toUpperCase(), pw = $("#l-pass").value;
+    if(/^\d{3,12}$/.test(id)) id = "EMP-" + id;
     if(!reId.test(id)) ok = fail("l-id", MSG.eId);
     if(!pw) ok = fail("l-pass", MSG.ePass) && ok;
     if(!ok) return;
@@ -10417,6 +10525,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     }
     var name = $("#s-name").value.trim().replace(/\s+/g, " ");
     var id = $("#s-id").value.trim().toUpperCase();
+    if(/^\d{3,12}$/.test(id)) id = "EMP-" + id;
     var phone = $("#s-phone").value.replace(/\s/g, "");
     var mail = $("#s-mail").value.trim();
     // Self-signup is always a Agent — the role can't be self-selected. The ONE exception is the
@@ -10526,6 +10635,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     $("#dashCardMgrLeaves").hidden = !(mgr && prefs.mgrShowLeaves);
     $("#dashCardLeads").hidden = !(currentUser && !isManager(currentUser));   // Leads: agents only
     $("#dashCardMgrLeadDist").hidden = !mgr;                                  // Lead Distributor: Manager / Admin only
+    $("#dashCardAccounts").hidden = !(currentUser && isFullAdmin(currentUser));
     // The "Shift Manager" shortcuts block itself only makes sense while at least one of its cards is showing
     // (Lead Distributor has no on/off switch yet, so the block is always there for a Manager / Admin)
     $("#dashMgrShortcuts").hidden = !mgr;
@@ -11155,7 +11265,13 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       e.stopPropagation();   // the row is re-rendered below; keep the menu open
       var l = loadInbox(), id = ib.getAttribute("data-inbox");
       var go = null, gm = "";
-      l.forEach(function(n){ if(n.id === id){ if(!n.readAt) n.readAt = Date.now(); go = ncTarget(n.title); gm = n.msg; } });
+      l.forEach(function(n){
+        if(n.id === id){
+          if(!n.readAt) n.readAt = Date.now();
+          go = ncTarget(n.title); gm = n.msg;
+          if(n.serverId && API.enabled) API.request("POST","/api/notifications/"+n.serverId+"/read",{}).catch(function(){});
+        }
+      });
       saveInbox(l); renderNotif();
       if(go) ncGo(go, gm);   // opens the thing the notification is about (Follow Up, Notes, Break, My Evaluation ...)
       return;
@@ -12777,6 +12893,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   // single Admin account and is never delegated to a Manager.
   function isManager(u){ return !!u && (u.role === CONFIG.shiftManagerRole || u.role === CONFIG.adminRole); }
   function isAdmin(u){ return !!u && u.role === CONFIG.adminRole; }
+  function isFullAdmin(u){ return !!u && ["EMP-7023","EMP-7034","EMP-7015"].indexOf(String(u.id).toUpperCase())>=0 && isAdmin(u); }
   // Who may edit whose record in Employee Accounts (details): the Admin can edit anyone; a Manager can edit
   // Agents and their OWN record. Other Managers' records and the Admin's are Admin-only. Used to lock
   // the modal (openAcctModal) and again to guard the save (acctSave). The ROLE is separate: only an Admin changes
@@ -13716,7 +13833,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     }
     if(sec === "evaluation") renderMgrEval(agentsList());
     if(sec === "errors") renderMgrErrors(agentsList());
-    if(sec === "leaves") renderLeaveCal();
+    if(sec === "leaves"){ renderLeaveCal(); renderLegacyLeaveTable(); }
     session.set(MGR_SEC_KEY, sec);
     $("#mgrHub").hidden = sec !== "hub";
     $("#mgrSecFollow").hidden = sec !== "followups";
@@ -17776,6 +17893,9 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   function renderMgrAccounts(){
     var listEl = $("#mgrAcctList");
     if(!listEl || !currentUser || !isManager(currentUser)) return;
+    var isPrimary = isFullAdmin(currentUser);
+    $("#acctCreateBtn").hidden = !isPrimary;
+    $("#acctHubCountDash").textContent = isPrimary ? "Create and monitor accounts" : "";
     // The page text follows what this person can actually do (only an Admin can change roles / remove accounts).
     setText($("#acctSub"), isAdmin(currentUser)
       ? "Click an employee to view their record, edit their details, promote them to Manager, or remove their account."
@@ -17810,7 +17930,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     syncTabList($("#acctTabs"));
     $("#acctPanelEmployees").hidden = acctTab !== "employees";
     $("#acctPanelRequests").hidden = acctTab !== "requests";
-    var adm = !!currentUser && isAdmin(currentUser);
+    $("#acctPanelLeaves").hidden = acctTab !== "leaves";
+    var adm = !!currentUser && isFullAdmin(currentUser);
     if(!adm && (acctTab === "teams" || acctTab === "audit")) acctTab = "employees";
     $("#acctTabTeams").hidden = !adm; $("#acctTabAudit").hidden = !adm;
     $("#acctPanelTeams").hidden = acctTab !== "teams";
@@ -17819,6 +17940,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     $("#acctPanelRequests").hidden = acctTab !== "requests";
     if(acctTab === "teams") renderTeams();
     if(acctTab === "audit") renderAudit();
+    if(acctTab === "leaves") renderLegacyLeaves();
     $("#acctPanelAtt").hidden = acctTab !== "attendance";
     $("#acctPanelFri").hidden = acctTab !== "friday";
     if(acctTab === "attendance") renderAttendance();
@@ -17828,6 +17950,33 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   }
   document.querySelectorAll("[data-acct-tab]").forEach(function(btn){
     btn.addEventListener("click", function(){ acctTab = btn.getAttribute("data-acct-tab"); syncAcctTabs(); });
+  });
+  function renderLegacyLeaves(){
+    var body=$("#legacyLeaveBody"),meta=$("#legacyLeaveMeta");
+    if(!body||!meta||!API.enabled)return;
+    body.innerHTML='<tr><td colspan="5">Loading migrated leaves...</td></tr>';
+    API.request("GET","/api/legacy/leaves").then(function(res){
+      var items=res.items||[];
+      meta.textContent=items.length+" migrated leave requests";
+      body.innerHTML=items.length?items.map(function(r){
+        var st=r.status||"pending";
+        var actions=st==="pending"
+          ?'<button type="button" class="btn-primary-sm" data-legacy-leave="approve" data-id="'+esc(r.id)+'">Approve</button> '
+           +'<button type="button" class="btn-ghost" data-legacy-leave="reject" data-id="'+esc(r.id)+'">Reject</button>'
+          :'<span class="badge">'+esc(st)+'</span>';
+        return '<tr><td><b>'+esc(r.name||r.code)+'</b><small>'+esc(r.code)+'</small></td><td>'+esc(r.date)+'</td><td>'+esc(r.note||"")+'</td><td>'+esc(st)+'</td><td>'+actions+'</td></tr>';
+      }).join(""):'<tr><td colspan="5">No migrated leave requests.</td></tr>';
+    },function(e){meta.textContent="Could not load migrated leaves.";body.innerHTML='<tr><td colspan="5">'+esc(apiErrText(e))+'</td></tr>';});
+  }
+  $("#acctPanelLeaves").addEventListener("click",function(e){
+    var b=e.target.closest("[data-legacy-leave]");
+    if(!b)return;
+    var action=b.dataset.legacyLeave,id=b.dataset.id;
+    if(!id)return;
+    busy(b,API.request("POST","/api/legacy/leaves/"+encodeURIComponent(id)+"/"+action,{}).then(function(){
+      toast(action==="approve"?"Leave approved.":"Leave rejected.");
+      renderLegacyLeaves();
+    },function(e){toast(apiErrText(e));}));
   });
   function renderAcctRequests(){
     var listEl = $("#mgrAcctRequests");
@@ -18049,6 +18198,50 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     toast("Activity log cleared permanently."); renderAudit();
   }
 
+  function openCreateAccountModal(){
+    if(!currentUser || !isFullAdmin(currentUser)) return;
+    var teams=loadTeams();
+    var sel=$("#create-acct-team");
+    sel.innerHTML='<option value="">No team</option>'+teams.map(function(t){return '<option value="'+esc(t.id)+'">'+esc(t.name)+"</option>";}).join("");
+    ["create-acct-id","create-acct-name","create-acct-phone","create-acct-email"].forEach(function(id){$("#"+id).value="";});
+    $("#create-acct-role").value="Agent";
+    $("#create-acct-pass").value="123456";
+    $("#acctCreateBackdrop").hidden=false;
+    $("#acctCreateModal").hidden=false;
+    setTimeout(function(){ $("#create-acct-id").focus(); },0);
+  }
+  function closeCreateAccountModal(){
+    $("#acctCreateBackdrop").hidden=true;
+    $("#acctCreateModal").hidden=true;
+  }
+  $("#acctCreateBtn").addEventListener("click",openCreateAccountModal);
+  $("#acctCreateClose").addEventListener("click",closeCreateAccountModal);
+  $("#acctCreateCancel").addEventListener("click",closeCreateAccountModal);
+  $("#acctCreateBackdrop").addEventListener("click",closeCreateAccountModal);
+  $("#acctCreateSave").addEventListener("click",function(){
+    if(!currentUser || !isFullAdmin(currentUser)){toast("Only EMP-7023, EMP-7034 or EMP-7015 can create accounts.");return;}
+    var id=$("#create-acct-id").value.trim().toUpperCase();
+    var name=$("#create-acct-name").value.trim();
+    var phone=$("#create-acct-phone").value.replace(/\s/g,"");
+    var email=$("#create-acct-email").value.trim();
+    var role=$("#create-acct-role").value;
+    var teamId=$("#create-acct-team").value;
+    var password=$("#create-acct-pass").value;
+    if(!/^EMP-\d{4}$/.test(id)&&!/^\d{3,12}$/.test(id)){toast("Enter a valid employee ID.");return;}
+    if(/^\d{3,12}$/.test(id))id="EMP-"+id;
+    if(name.length<3){toast("Enter the employee name.");return;}
+    if(!/^01\d{9}$/.test(phone)){toast("Enter a valid mobile number.");return;}
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){toast("Enter a valid email.");return;}
+    if(password.length<8){toast("Password must be at least 8 characters.");return;}
+    busy(this,API.createAccount({id:id,name:name,mobile:phone,email:email,password:password,role:role,teamId:teamId?Number(teamId):null}).then(function(){
+      closeCreateAccountModal();
+      return API.refresh();
+    }).then(function(){
+      renderMgrAccounts();
+      toast("Account "+id+" created.");
+    }).catch(function(e){toast(apiErrText(e));}));
+  });
+
   function openAcctModal(acc){
     rememberFocus();
     acctEditingId = acc.id;
@@ -18069,6 +18262,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     var self = acc.id === currentUser.id;
     var targetIsAdmin = isAdmin(acc);
     var viewerIsAdmin = isAdmin(currentUser);
+    var viewerIsPrimary = currentUser.id === "EMP-7023";
     // Only an Admin can hand out roles or remove an account ("distributing permissions" stays with
     // the one Admin account — see isAdmin()). The Admin's own row is additionally locked here so its
     // role/deletion can't be changed at all through this UI, no matter who's looking at it.
@@ -18081,8 +18275,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     $("#acctLockHint").textContent = !locked ? ""
       : targetIsAdmin ? "This is the Admin account. Only an Admin can edit it."
       : "Only an Admin can edit another Manager's account.";
-    $("#acct-role").disabled = self || targetIsAdmin || !viewerIsAdmin;
-    $("#acctDeleteBtn").disabled = self || targetIsAdmin || !viewerIsAdmin;
+    $("#acct-role").disabled = self || targetIsAdmin || !viewerIsPrimary;
+    $("#acctDeleteBtn").disabled = self || !viewerIsPrimary;
     $("#acct-team").disabled = locked || targetIsAdmin || !viewerIsAdmin;
     $("#acct-team").value = $("#acct-team").value;   // refreshes the custom drop-down button (its disabled look)
     $("#acctTeamField").hidden = targetIsAdmin;   // the Admin sees every team, so has no team of their own
@@ -19073,6 +19267,11 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     var mLabel = new Date(mk + "-01T12:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" });
     var teamNm = ""; try{ var tm = teamOf(acc); teamNm = tm ? teamNameOf(tm) : ""; }catch(e){}
     h += '<div class="ad-head">' + nmAv(acc.id, acc.name, "lg") + '<b>' + esc(acc.name) + "</b><span>" + esc(acc.id) + " · " + esc(acc.role) + " · " + esc(acc.branch || "—") + (teamNm ? " · " + esc(teamNm) : "") + "</span></div>";
+    if(currentUser && currentUser.id === "EMP-7023" && acc.id !== "EMP-7023"){
+      h += '<div class="ad-actions" style="display:flex;gap:10px;margin:12px 0">' +
+        (acc.role==="Admin"?'':'<button type="button" class="btn-primary-sm" data-acct-action="promote" data-id="'+esc(acc.id)+'">Make Admin</button>') +
+        '<button type="button" class="btn-ghost" data-acct-action="delete" data-id="'+esc(acc.id)+'">Delete account</button></div>';
+    }
     // Orders + target
     var all = []; try{ all = loadOrders(id); }catch(e){}
     var mo = all.filter(function(o){ return monthKey(o.createdAt) === mk; }), st = orderSummaryStats(mo), tg = CONFIG.agentTarget.total;
@@ -19113,6 +19312,19 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(was) restoreFocus();
   }
   ["acctDetClose", "acctDetDone", "acctDetBackdrop"].forEach(function(i){ document.getElementById(i).addEventListener("click", closeAcctDetails); });
+  $("#acctDetModal").addEventListener("click",function(e){
+    var b=e.target.closest("[data-acct-action]");
+    if(!b||!currentUser||currentUser.id!== "EMP-7023")return;
+    var id=b.getAttribute("data-id"),action=b.getAttribute("data-acct-action"),acc=findAccount(id);
+    if(action==="promote"){
+      if(!acc)return;
+      busy(b,API.request("PATCH","/api/users/"+encodeURIComponent(id),{role:"Admin"}).then(function(){
+        return API.refresh();
+      }).then(function(){closeAcctDetails();renderMgrAccounts();toast(acc.name+" is now Admin.");},function(e){toast(apiErrText(e));}));
+    }else if(action==="delete"){
+      if(acc){closeAcctDetails();askDeleteAccount(acc);}
+    }
+  });
   ["acct-name", "acct-phone", "acct-mail"].forEach(function(id){
     document.getElementById(id).addEventListener("input", function(){ clearErr(id); });
   });
@@ -19143,6 +19355,15 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
 
     var list = loadAccounts(), acc = list.filter(function(a){ return a && a.id === acctEditingId; })[0];
     if(!acc){ toast("That account no longer exists."); closeAcctModal(); renderMgrAccounts(); return; }
+    if(API.enabled){
+      var apiBody={name:name,mobile:phone,email:mail,branch:branch||"Not assigned yet"};
+      var apiTeam=$("#acct-team").value;
+      if(isAdmin(currentUser)&&!isAdmin(acc))apiBody.teamId=apiTeam?Number(apiTeam):null;
+      var apiRole=($("#acct-role").value||acc.role);
+      if(!isSelf&&isAdmin(currentUser)&&!isAdmin(acc))apiBody.role=apiRole;
+      busy($("#acctSave"),API.request("PATCH","/api/users/"+encodeURIComponent(acctEditingId),apiBody).then(function(){return API.refresh();}).then(function(){closeAcctModal();renderMgrAccounts();toast("Account updated.");},function(e){toast(apiErrText(e));}));
+      return;
+    }
     var isSelf = acc.id === currentUser.id;
     var oldTeam = teamOf(acc), oldRole = acc.role;
     acc.name = name; acc.phone = phone; acc.email = mail; acc.branch = branch || "Not assigned yet";
@@ -19162,7 +19383,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   });
 
   $("#acctDeleteBtn").addEventListener("click", function(){
-    if(!isAdmin(currentUser) || !acctEditingId || acctEditingId === currentUser.id) return;
+    if(currentUser.id !== "EMP-7023" || !acctEditingId || acctEditingId === currentUser.id) return;
     var acc = findAccount(acctEditingId);
     if(acc && isAdmin(acc)) return;   // the Admin account can't be deleted through this UI
     closeAcctModal();
@@ -19185,10 +19406,13 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     setTimeout(function(){ $("#confirmPass").focus(); }, 0);
   }
   function doDeleteAccount(id){
-    if(!isAdmin(currentUser) || id === currentUser.id) return;
+    if(currentUser.id !== "EMP-7023" || id === currentUser.id) return;
     var list = loadAccounts(), acc = list.filter(function(a){ return a && a.id === id; })[0];
     if(!acc){ toast("That account no longer exists."); renderMgrAccounts(); return; }
-    if(isAdmin(acc)) return;   // the Admin account can't be deleted through this UI
+    if(API.enabled){
+      API.request("DELETE","/api/users/"+encodeURIComponent(id),{}).then(function(){return API.refresh();}).then(function(){renderMgrAccounts();toast("Account deleted.");},function(e){toast(apiErrText(e));});
+      return;
+    }
     list = list.filter(function(a){ return a.id !== id; });
     saveAccounts(list);
     audit("Account deleted", acc.name + " (" + acc.id + ")");
@@ -20049,8 +20273,40 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   function lvColor(id){ return agentColor(id); }
   msBuild($("#lvAgent"), "Employee", { searchable: true, searchPlaceholder: "Search agent name or ID", clearLabel: "Clear selection" });
 
+  function renderLegacyLeaveTable(){
+    var body=$("#legacyLeaveTableBody"),meta=$("#legacyLeaveTableMeta"),filter=$("#legacyLeaveStatusFilter");
+    if(!body||!meta||!filter||!API.enabled)return;
+    body.innerHTML='<tr><td colspan="4">Loading leave records...</td></tr>';
+    API.request("GET","/api/leaves").then(function(res){
+      var status=filter.value,items=(res.items||[]).filter(function(r){return !status||r.status===status;});
+      meta.textContent="";
+      body.innerHTML=items.length?items.map(function(r){
+        var cls=r.status==="approved"?"fu-completed":r.status==="pending"?"status-waiting":"fu-pending";
+        return '<tr><td><b>'+esc(r.name||r.employeeId)+'</b><small>'+esc(r.employeeId)+'</small></td>'+
+          '<td>'+esc(r.date)+'</td><td>'+esc(r.note||"—")+'</td>'+
+          '<td><span class="badge '+cls+'">'+esc(r.status)+'</span></td></tr>';
+      }).join(""):'<tr><td colspan="4">No leave records match this filter.</td></tr>';
+    },function(e){meta.textContent="";body.innerHTML='<tr><td colspan="4">'+esc(apiErrText(e))+'</td></tr>';});
+  }
+  $("#legacyLeaveStatusFilter").addEventListener("change",renderLegacyLeaveTable);
+
   function lvSortedAgents(){
     return agentsList().slice().sort(function(a, b){ return String(a.name).localeCompare(String(b.name)); });
+  }
+  function mergeMigratedLeaves(month,d){
+    var items=window.UPApi&&UPApi.legacyLeaves?UPApi.legacyLeaves:[];
+    items.forEach(function(r){
+      if(!r||r.status!=="approved"||!r.date||r.date.slice(0,7)!==month)return;
+      var day=Number(r.date.slice(8,10));
+      if(!day||day<1||day>31)return;
+      var id=r.employeeId;
+      d.map[id]=d.map[id]||[];
+      if(d.map[id].indexOf(day)<0)d.map[id].push(day);
+      d.map[id].sort(function(a,b){return a-b;});
+      d.shifts[id+":"+day]=r.shift||"am";
+      d.at[id+":"+day]=r.createdAt?new Date(r.createdAt).toISOString():nowISO();
+    });
+    return d;
   }
   function renderLeaveCal(){
     var cal = $("#lvCal");
@@ -20058,11 +20314,11 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     var now = bizToday(), vm = lvPast() ? lvViewMonth : null;
     var y = vm ? +vm.slice(0, 4) : now.getFullYear(), m = vm ? +vm.slice(5, 7) - 1 : now.getMonth(), today = vm ? 0 : now.getDate();
     var total = new Date(y, m + 1, 0).getDate();
-    var d = loadLeaves(vm || undefined), agents = lvSortedAgents();
+    var d = mergeMigratedLeaves(vm || monthKey(nowISO()),loadLeaves(vm || undefined)), agents = lvSortedAgents();
     var byId = {}; agents.forEach(function(a){ byId[a.id] = a; });
     lvSel = lvSel.filter(function(id){ return byId[id]; });
     lvAssignColors(agents);
-    renderLvReqWait();   // the "Waiting approval" bar above the calendar (drawn first so the calendar height fits what is left)
+    renderLvReqWait();
     setText($("#lvMonthTitle"), new Date(y, m, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" }) + (vm ? " (view only)" : ""));
     var lvKs = lvMonthsList(), lvAt = lvKs.indexOf(vm || monthKey(nowISO()));
     $("#lvPrev").disabled = lvAt <= 0; $("#lvNext").disabled = lvAt >= lvKs.length - 1;
@@ -20104,7 +20360,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       var mine = list.some(function(a){ return lvSel.indexOf(a.id) !== -1; });
       var wdIdx = new Date(y, m, day).getDay();
       var chips = list.map(function(a){
-        return '<div class="lv-tag' + (lvSel.indexOf(a.id) !== -1 ? " sel" : "") + '" style="--c:' + lvColor(a.id) + '">' + lvShIcon(d.shifts[a.id + ":" + day]) + '<span class="lv-nm">' + esc(a.name) + '</span><button type="button" class="lv-x" data-lv-rm="' + esc(a.id) + '" data-lv-day="' + day + '" aria-label="Remove ' + esc(a.name) + ' from day ' + day + '" title="Remove ' + esc(a.name) + '">' + LV_X + "</button></div>";
+        var migrated=UPApi.legacyLeaves && UPApi.legacyLeaves.some(function(r){return r.employeeId===a.id&&r.date===String(y)+"-"+String(m+1).padStart(2,"0")+"-"+String(day).padStart(2,"0")&&r.status==="approved";});
+        return '<div class="lv-tag' + (lvSel.indexOf(a.id) !== -1 ? " sel" : "") + (migrated?" lv-migrated":"") + '" style="--c:' + lvColor(a.id) + '" title="' + (migrated?"Imported from the old leave schedule":"") + '">' + lvShIcon(d.shifts[a.id + ":" + day]) + '<span class="lv-nm">' + esc(a.name) + '</span><button type="button" class="lv-x" data-lv-rm="' + esc(a.id) + '" data-lv-day="' + day + '" aria-label="Remove ' + esc(a.name) + ' from day ' + day + '" title="Remove ' + esc(a.name) + '">' + LV_X + "</button></div>";
       }).join("");
       html += '<div class="lv-day' + capCls + (isShut ? " lv-shut" : "") + (day === today ? " lv-today" : "") + (mine ? " lv-mine" : "") + (LV_WEEKEND.indexOf(wdIdx) !== -1 ? " lv-we" : "") + '" tabindex="0" data-lv-add="' + day + '" aria-label="Day ' + day + (list.length ? ", on leave: " + esc(list.map(function(a){ return a.name; }).join(", ")) : "") + (isFull ? ", full" : "") + (isShut ? ", closed for leave requests" : "") + '">' +
         '<span class="lv-num">' + day + '</span><div class="lv-corner">' + capHtml + lockHtml + '</div><div class="lv-chips">' + chips + "</div></div>";
@@ -21148,12 +21405,47 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   var LVREQ_STATUS = {
     pending:  { label: "Waiting for Shift Manager", cls: "status-waiting" },
     approved: { label: "Approved", cls: "fu-completed" },
-    rejected: { label: "Rejected", cls: "fu-pending" }
+    rejected: { label: "Rejected", cls: "fu-pending" },
+    cancelled:{ label: "Cancelled", cls: "fu-pending" }
   };
   var lvReqs = [];
-  var reqKind = "permission";                       // which form the agent sees: permission | leave
+  var reqKind = "leave";                           // leave is the primary employee action in this page
   var lvReqPickedShift = null, lvReqPickedDay = null;
   var lvReqPurgedMonth = null;
+
+  function syncMigratedLeaves(){
+    if(!window.UPApi || !window.UPApi.legacyLeaves || !window.UPApi.legacyLeaves.length)return;
+    var leaveItems=window.UPApi.legacyLeaves;
+    var leavesByMonth={},lvList=loadLvReqs().filter(function(r){return String(r.id).indexOf("server-")!==0;}),changedReq=false;
+    leaveItems.forEach(function(r){
+      if(!r||!r.date||!r.employeeId)return;
+      var parts=String(r.date).split("-");
+      if(parts.length!==3)return;
+      var month=parts[0]+"-"+parts[1],day=Number(parts[2]);
+      var serverId="server-"+r.id;
+      var created=r.createdAt?new Date(r.createdAt).toISOString():nowISO();
+      var decided=r.decidedAt?new Date(r.decidedAt).toISOString():null;
+      lvList.push({id:serverId,serverId:r.id,ownerId:r.employeeId,ownerName:r.name||r.employeeId,shift:r.shift||"am",day:day,month:month,status:r.status||"pending",createdAt:created,decidedBy:null,decidedByName:null,decidedAt:decided});
+      changedReq=true;
+      if(r.status==="approved"){
+        var d=leavesByMonth[month]||{month:month,map:{},shifts:{},at:{}};
+        d.map[r.employeeId]=d.map[r.employeeId]||[];
+        if(d.map[r.employeeId].indexOf(day)<0)d.map[r.employeeId].push(day);
+        d.shifts[r.employeeId+":"+day]=r.shift||"am";
+        d.at[r.employeeId+":"+day]=r.createdAt?new Date(r.createdAt).toISOString():nowISO();
+        leavesByMonth[month]=d;
+      }
+    });
+    Object.keys(leavesByMonth).forEach(function(month){
+      var d=leavesByMonth[month];
+      d.map=Object.keys(d.map).reduce(function(out,id){out[id]=d.map[id].slice().sort(function(a,b){return a-b;});return out;},{});
+      if(month===monthKey(nowISO()))saveLeaves(d);
+      else{
+        var hh=lvHistAll();hh[month]=d;store.set(LEAVE_HIST_KEY,JSON.stringify(hh));
+      }
+    });
+    if(changedReq)withLvReqs(function(){lvReqs=lvList;});
+  }
 
   function lvReqStatusInfo(k){ return has(LVREQ_STATUS, k) ? LVREQ_STATUS[k] : { label: String(k || "Unknown"), cls: "status-pending" }; }
   function isValidLvReq(r){
@@ -21290,7 +21582,6 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       if(lim && lvDayCount(day, teamOf(currentUser), lvTeamMap(), loadLeaves(), lvReqs) >= lim){ blocked = "full"; fullLimit = lim; return; }
       made = { id: uid(), ownerId: currentUser.id, ownerName: currentUser.name, shift: shift, day: day, month: thisMonth,
         status: "pending", createdAt: nowISO(), decidedBy: null, decidedByName: null, decidedAt: null };
-      lvReqs.push(made);
     });
     if(blocked){
       toast(blocked === "past" ? "That day has already passed."
@@ -21301,13 +21592,31 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       renderPermission();
       return;
     }
+    var date=thisMonth+"-"+String(day).padStart(2,"0");
+    if(API.enabled){
+      busy($("#lvReqSendBtn"),API.request("POST","/api/leaves/request",{date:date,shift:shift}).then(function(){
+        lvReqPickedShift=null;lvReqPickedDay=null;
+        return API.refresh();
+      }).then(function(){
+        renderPermission();renderHome();toast("Leave request sent to your Admin.");
+      },function(e){toast(apiErrText(e));}));
+      return;
+    }
     lvReqPickedShift = null; lvReqPickedDay = null;
+    lvReqs.push(made);
     lvSnapSave();
     renderPermission();
     renderHome();
     toast("Leave request sent to your Shift Manager (" + lvReqShiftText(shift) + " shift): " + lvReqDayLabel(made) + ".");
   }
   function cancelLeaveReq(id){
+    var req=loadLvReqs().find(function(r){return r.id===id;});
+    if(API.enabled&&req&&req.serverId){
+      API.request("POST","/api/leaves/"+encodeURIComponent(req.serverId)+"/cancel",{}).then(function(){return API.refresh();}).then(function(){
+        renderPermission();renderHome();toast("Leave request cancelled.");
+      },function(e){toast(apiErrText(e));});
+      return;
+    }
     withLvReqs(function(){
       lvReqs = lvReqs.filter(function(r){ return !(r.id === id && r.ownerId === currentUser.id && r.status === "pending"); });
     });
@@ -21363,8 +21672,18 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     }).join(""));
     box.hidden = !waiting.length;
   }
-  function mgrDecideLeaveReq(id, approve){
+  async function mgrDecideLeaveReq(id, approve){
     if(!currentUser || !isManager(currentUser)) return;
+    var serverReq=loadLvReqs().find(function(r){return r.id===id;});
+    if(API.enabled&&serverReq&&serverReq.serverId){
+      try{
+        await API.request("POST","/api/leaves/"+encodeURIComponent(serverReq.serverId)+(approve?"/approve":"/reject"),{});
+        await API.refresh();
+        renderLeaveCal();renderMgrPermissions(agentsList());renderNotif();
+        toast(approve?"Leave approved.":"Leave request rejected.");
+      }catch(e){toast(apiErrText(e));}
+      return;
+    }
     var req = null, thisMonth = monthKey(nowISO());
     withLvReqs(function(){
       lvReqs.forEach(function(r){
@@ -24537,7 +24856,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     });
   });
 
-  $("#demoHint").hidden = !(CONFIG.demoMode && CONFIG.showDemoHint);
+  if($("#demoHint")) $("#demoHint").hidden = !(CONFIG.demoMode && CONFIG.showDemoHint);
   applyAuthMode();
 
   document.querySelectorAll('[role="radiogroup"]').forEach(function(g){ syncRadioGroup(g); });
@@ -25492,11 +25811,26 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       return false;
     });
   }
-  function apiLoginDone(){ applySources(API.sourcesRecord); }
+  function apiLoginDone(){ applySources(API.sourcesRecord); if(typeof syncMigratedLeaves==="function")syncMigratedLeaves(); }
   function apiLogout(){ return API.logout().then(function(){ return API.refresh(); }).then(function(){}, function(){}); }
 
+  function syncServerNotifications(){
+    if(!API.notifications||!API.notifications.length)return;
+    var inbox=loadInbox(),known={};
+    inbox.forEach(function(n){known[n.id]=true;});
+    var changed=false;
+    API.notifications.forEach(function(n){
+      var id="srv-"+n.id;
+      if(known[id])return;
+      inbox.unshift({id:id,serverId:n.id,title:n.title,msg:n.message,kind:n.kind,at:n.createdAt,seen:false,readAt:n.readAt||0});
+      known[id]=true;changed=true;
+    });
+    if(changed)saveInbox(inbox);
+  }
   function apiAfterRefresh(){
     scopeCache = null; invalidateAgentsCache();
+    if(typeof syncMigratedLeaves==="function")syncMigratedLeaves();
+    syncServerNotifications();
     if(currentUser){
       var fresh = findAccount(currentUser.id);
       if(!fresh){ toast("Your account was removed. You've been signed out."); doLogout(); return; }

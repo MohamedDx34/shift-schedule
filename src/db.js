@@ -119,6 +119,83 @@ const MIGRATIONS = [
   );
   CREATE INDEX idx_audit_at ON audit_log(at);
   `,
+  /* 2: compatibility copy of the legacy Firestore shift-schedule data */
+  `
+  CREATE TABLE IF NOT EXISTS legacy_config (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS legacy_employees (
+    code TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    counted INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    migrated_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS legacy_rows (
+    id TEXT PRIMARY KEY,
+    week TEXT NOT NULL,
+    code TEXT NOT NULL,
+    days_json TEXT NOT NULL,
+    migrated_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS legacy_requests (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL,
+    date TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    by_admin INTEGER NOT NULL DEFAULT 0,
+    migrated_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS legacy_decisions (
+    id TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    decided_at INTEGER NOT NULL DEFAULT 0,
+    migrated_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS legacy_pins (
+    code TEXT PRIMARY KEY,
+    old_hash TEXT NOT NULL,
+    migrated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_legacy_rows_week ON legacy_rows(week);
+  CREATE INDEX IF NOT EXISTS idx_legacy_rows_code ON legacy_rows(code);
+  CREATE INDEX IF NOT EXISTS idx_legacy_requests_date ON legacy_requests(date);
+  CREATE INDEX IF NOT EXISTS idx_legacy_requests_code ON legacy_requests(code);
+  `,
+  /* 3: current leave records migrated from the legacy Firestore schedule */
+  `
+  CREATE TABLE IF NOT EXISTS leave_records (
+    id TEXT PRIMARY KEY,
+    employee_id TEXT NOT NULL,
+    date TEXT NOT NULL,
+    shift TEXT,
+    note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','cancelled')),
+    created_at INTEGER NOT NULL DEFAULT 0,
+    decided_at INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'legacy',
+    migrated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_leave_records_employee ON leave_records(employee_id);
+  CREATE INDEX IF NOT EXISTS idx_leave_records_date ON leave_records(date);
+  CREATE INDEX IF NOT EXISTS idx_leave_records_status ON leave_records(status);
+  `,
+  /* 4: server-backed notifications for leave requests and decisions */
+  `
+  CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    related_id TEXT,
+    created_at INTEGER NOT NULL,
+    read_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_id, created_at);
+  `,
 ];
 
 function openDb(file) {

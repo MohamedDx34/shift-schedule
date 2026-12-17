@@ -16,6 +16,10 @@ env:
     value: "1"
   - variable: ADMIN_ID
     value: EMP-7023
+  - variable: PRIMARY_ADMIN_ID
+    value: EMP-7023
+  - variable: FULL_ADMIN_IDS
+    value: EMP-7023,EMP-7034,EMP-7015
   - variable: ADMIN_NAME
     value: mohamed hatem
   - variable: ADMIN_EMAIL

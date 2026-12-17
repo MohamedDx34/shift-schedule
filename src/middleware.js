@@ -94,6 +94,21 @@ const requireAdmin = (req, res, next) => {
   if (!req.user) return next(E.unauthorized());
   return isAdmin(req.user) ? next() : next(E.forbidden('Only an Admin can do that.'));
 };
+const requirePrimaryAdmin = (cfg) => (req, res, next) => {
+  if (!req.user) return next(E.unauthorized());
+  if (!isAdmin(req.user) || req.user.id !== (cfg.primaryAdminId||'EMP-7023')) {
+    return next(E.forbidden('Only the primary Admin EMP-7023 can do that.'));
+  }
+  return next();
+};
+const requireFullAdmin = (cfg) => (req, res, next) => {
+  if (!req.user) return next(E.unauthorized());
+  var full=(cfg.fullAdminIds||[cfg.primaryAdminId||'EMP-7023']);
+  if (!isAdmin(req.user) || full.indexOf(req.user.id.toUpperCase())<0) {
+    return next(E.forbidden('Only the full Admin accounts can do that.'));
+  }
+  return next();
+};
 
 /* ---------- small in-memory rate limiter (per IP) for the open endpoints ---------- */
 function rateLimit({ windowMs, max, code = 'rate_limited', message = 'Too many requests. Please slow down and try again shortly.' }) {
@@ -139,5 +154,6 @@ function errorHandler(cfg) {
 
 module.exports = {
   securityHeaders, csrfGuard, loadSession, readCookie,
-  requireAuth, requireManager, requireAdmin, rateLimit, notFound, errorHandler,
+  requireAuth, requireManager, requireAdmin, requireFullAdmin, rateLimit, notFound, errorHandler,
+  requirePrimaryAdmin,
 };

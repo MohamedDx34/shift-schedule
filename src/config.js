@@ -48,6 +48,8 @@ function buildConfig(overrides = {}) {
 
     timeZone: 'Africa/Cairo',
     maxOrderAmount: 10_000_000,
+    primaryAdminId: env.PRIMARY_ADMIN_ID || 'EMP-7023',
+    fullAdminIds: (env.FULL_ADMIN_IDS || 'EMP-7023,EMP-7034,EMP-7015').split(',').map(function(id){return id.trim().toUpperCase();}).filter(Boolean),
 
     // First Admin, created on boot when no Admin exists yet (production bootstrap).
     admin: {

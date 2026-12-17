@@ -1,6 +1,18 @@
 {
   "hosting": {
     "public": "public",
+    "redirects": [
+      {
+        "source": "/",
+        "destination": "https://starbase-backend-production.up.railway.app",
+        "type": 302
+      },
+      {
+        "source": "/**",
+        "destination": "https://starbase-backend-production.up.railway.app/:splat",
+        "type": 302
+      }
+    ],
     "ignore": [
       "firebase.json",
       "**/.*",

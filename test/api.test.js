@@ -168,15 +168,13 @@ describe('sign-up requests and approval', () => {
     assert.match(u.joined, /^\d{4}-\d{2}$/);
   });
 
-  it('a Manager only sees and handles their own team\'s requests', async () => {
+  it('only full Admins handle account requests', async () => {
     const mgr = fresh(); await mgr.login('EMP-4444', PW);
-    const list = (await mgr.get('/api/accounts/requests?status=pending')).data.items.map((x) => x.empId);
-    assert.deepEqual(list, ['EMP-6666'], 'EMP-5555 is on team Beta');
-    assert.equal((await mgr.post(`/api/accounts/requests/${people['EMP-5555']}/approve`, {})).status, 404);
-    assert.equal((await mgr.post(`/api/accounts/requests/${people['EMP-6666']}/approve`, { role: 'Manager' })).status, 403);
-    const ok = await mgr.post(`/api/accounts/requests/${people['EMP-6666']}/approve`, { role: 'Agent', teamId: teamB });
+    assert.equal((await mgr.get('/api/accounts/requests?status=pending')).status, 403);
+    assert.equal((await mgr.post(`/api/accounts/requests/${people['EMP-6666']}/approve`, {})).status, 403);
+    const ok = await admin.post(`/api/accounts/requests/${people['EMP-6666']}/approve`, { role: 'Agent', teamId: teamA });
     assert.equal(ok.status, 200);
-    assert.equal(ok.data.user.teamId, teamA, 'a Manager cannot place someone in another team');
+    assert.equal(ok.data.user.teamId, teamA);
   });
 
   it('a declined request cannot sign in, and the ID can be requested again', async () => {
@@ -360,9 +358,8 @@ describe('managing accounts', () => {
   let mona, ahmed;
   before(async () => { mona = fresh(); ahmed = fresh(); await mona.login('EMP-4444', PW); await ahmed.login('EMP-1111', PW); });
 
-  it('a Manager lists only their own team', async () => {
-    const ids = (await mona.get('/api/users')).data.items.map((u) => u.id).sort();
-    assert.deepEqual(ids, ['EMP-1111', 'EMP-2222', 'EMP-4444', 'EMP-6666']);
+  it('only the full Admin lists every account', async () => {
+    assert.equal((await mona.get('/api/users')).status, 403);
     assert.equal((await admin.get('/api/users')).data.items.length, 6, 'the Admin sees everyone');
   });
 
@@ -374,25 +371,27 @@ describe('managing accounts', () => {
     for (const u of d) assert.ok(!('email' in u) && !('mobile' in u));
   });
 
-  it('a Manager edits contact details of their agents; the name follows onto the orders', async () => {
-    const r = await mona.patch('/api/users/EMP-1111', { name: 'Ahmed  Hassan', phone: 'ignored', mobile: '01155555555', branch: '  Mansoura   2 ' });
+  it('the Admin edits account details; the name follows onto the orders', async () => {
+    const r = await admin.patch('/api/users/EMP-1111', { name: 'Ahmed  Hassan', phone: 'ignored', mobile: '01155555555', branch: '  Mansoura   2 ' });
     assert.equal(r.status, 200);
     assert.equal(r.data.user.name, 'Ahmed Hassan'); assert.equal(r.data.user.branch, 'Mansoura 2');
     assert.equal((await ahmed.get('/api/orders')).data.items[0].agentName, 'Ahmed Hassan');
-    assert.ok((await mona.patch('/api/users/EMP-1111', { email: 'sara@example.com' })).data.error.fields.email);
-    assert.ok((await mona.patch('/api/users/EMP-1111', { mobile: '123' })).data.error.fields.mobile);
+    assert.ok((await admin.patch('/api/users/EMP-1111', { email: 'sara@example.com' })).data.error.fields.email);
+    assert.ok((await admin.patch('/api/users/EMP-1111', { mobile: '123' })).data.error.fields.mobile);
   });
 
-  it('roles and teams are the Admin\'s alone; a Manager cannot touch another team, another Manager or the Admin', async () => {
+  it('roles and teams are the full Admin\'s alone', async () => {
     assert.equal((await mona.patch('/api/users/EMP-1111', { role: 'Manager' })).status, 403);
     assert.equal((await mona.patch('/api/users/EMP-1111', { teamId: null })).status, 403);
-    assert.equal((await mona.patch('/api/users/EMP-3333', { name: 'Hacked Name' })).status, 404, 'team Beta');
+    assert.equal((await mona.patch('/api/users/EMP-3333', { name: 'Hacked Name' })).status, 403);
     assert.equal((await mona.patch('/api/users/EMP-9000', { name: 'Hacked Name' })).status, 403);
     assert.equal((await admin.patch('/api/users/EMP-4444', { role: 'Agent' })).status, 200);
-    assert.equal((await mona.patch('/api/users/EMP-1111', { name: 'Ahmed Hassan' })).status, 403, 'demoted: no longer a Manager');
+    assert.equal((await mona.patch('/api/users/EMP-1111', { name: 'Ahmed Hassan' })).status, 403);
     assert.equal((await admin.patch('/api/users/EMP-4444', { role: 'Manager' })).status, 200);
     assert.equal((await admin.patch('/api/users/EMP-9000', { role: 'Agent' })).status, 403, 'the Admin keeps the Admin role');
-    assert.equal((await admin.patch('/api/users/EMP-1111', { role: 'Admin' })).data.error.fields.role, 'Choose Agent or Manager.');
+    const promoted = await admin.post('/api/users', { id: 'EMP-8888', name: 'Promoted Admin', mobile: '01000008888', email: 'promoted@example.com', password: '123456', role: 'Agent' });
+    assert.equal(promoted.status, 201);
+    assert.equal((await admin.patch('/api/users/EMP-8888', { role: 'Admin' })).status, 200);
   });
 
   it('moving someone to another team moves their orders with them', async () => {
