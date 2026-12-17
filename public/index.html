@@ -3266,18 +3266,21 @@ html[data-card-size="large"] .dash-grid,html[data-card-size="large"] .mgr-hub:no
 #lvReqSendBtn[disabled]{cursor:not-allowed}
 .lvreq-tag{display:inline-block;font-size:var(--fs-xs);font-weight:700;padding:2px 9px;border-radius:var(--r-pill);background:var(--brand-blue-soft);color:var(--brand-blue-deep);margin-inline-end:8px;vertical-align:1px}
 
-/* ---------- Leave requests: side panel beside the Leaves calendar ---------- */
-.lv-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);gap:16px;align-items:start}
-.lv-main:has(.lvreq-wait[hidden]) .lv-main-calendar{grid-column:1/-1}
+/* ---------- Leave requests: approval sidebar beside the request history ---------- */
+.lv-main{min-width:0}
 .lv-main-calendar{min-width:0}
+.lvreq-history-layout{display:grid;grid-template-columns:minmax(280px,340px) minmax(0,1fr);grid-template-areas:"wait table";gap:16px;align-items:start}
+.lvreq-history-layout:has(.lvreq-wait[hidden]){grid-template-columns:minmax(0,1fr);grid-template-areas:"table"}
+.lvreq-history-layout>.list-card{grid-area:table;min-width:0}
+.lvreq-history-layout>.lvreq-wait{grid-area:wait}
 .lvreq-wait{position:sticky;top:12px;display:flex;flex-direction:column;min-width:0;max-height:calc(100vh - 24px);margin:0;padding:12px 14px;border:1px solid color-mix(in srgb,var(--brand-blue) 30%,var(--border));background:color-mix(in srgb,var(--brand-blue) 6%,var(--surface));border-radius:var(--r-lg)}
 .lvreq-wait[hidden]{display:none}
 .lvreq-wait-h{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:var(--fs-md);color:var(--ink-900)}
 .lvreq-wait-n{min-width:26px;height:26px;padding:0 8px;border-radius:var(--r-pill);display:inline-grid;place-items:center;background:var(--brand-grad);color:#FFFFFF;font-weight:700;font-size:var(--fs-sm)}
 .lvreq-wait-list{list-style:none;margin:0;padding:0 3px 4px 0;display:flex;flex-direction:column;gap:10px;overflow-y:auto;overflow-x:hidden}
-.lvreq-item{--c:#2A8F8A;flex:none;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border);box-shadow:inset 3px 0 0 var(--c)}
+.lvreq-item{--c:#2A8F8A;flex:none;display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border);box-shadow:inset 3px 0 0 var(--c)}
 [dir="rtl"] .lvreq-item{box-shadow:inset -3px 0 0 var(--c)}
-.lvreq-who{flex:1 1 140px;min-width:0}
+.lvreq-who{flex:1 1 100%;min-width:0}
 .lvreq-who b{font-size:var(--fs-md);font-weight:700;color:var(--ink-900);white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis}
 .lvreq-who small{display:flex;align-items:center;gap:6px;font-size:var(--fs-sm);font-weight:600;color:var(--ink-500);white-space:nowrap}
 .lvreq-who small .lv-sh{font-size:var(--fs-md);margin:0}
@@ -3286,7 +3289,7 @@ html[data-card-size="large"] .dash-grid,html[data-card-size="large"] .mgr-hub:no
 .lv-open-count{min-width:24px;height:24px;padding:0 8px;border-radius:var(--r-pill);display:inline-grid;place-items:center;background:#FFFFFF;color:var(--brand-blue-fill);font-size:var(--fs-sm);font-weight:700;line-height:1}
 .lv-open-count[hidden]{display:none}
 @media (max-width:1100px){
-  .lv-main{grid-template-columns:minmax(0,1fr)}
+  .lvreq-history-layout{grid-template-columns:minmax(0,1fr);grid-template-areas:"wait" "table"}
   .lvreq-wait{position:static;max-height:none}
   .lvreq-wait-list{max-height:420px}
 }
@@ -7164,33 +7167,35 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
             <p class="lv-hint" id="lvHint" aria-live="polite"></p>
             <div class="lv-cal" id="lvCal" data-mo-skip aria-label="Leaves calendar for this month"></div>
           </div>
-          <!-- Waiting approval: leave requests the agents sent. Approve puts the agent on that day of the calendar. -->
+        </div>
+
+        <div class="lvreq-history-layout">
+          <section class="list-card" id="legacyLeaveTableCard" data-mo-skip>
+            <div class="orders-head">
+              <div></div>
+              <div class="ret-head-actions">
+                <select id="legacyLeaveStatusFilter" class="control" aria-label="Filter leave records">
+                  <option value="">All statuses</option>
+                  <option value="pending">Pending</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </div>
+            </div>
+            <div class="orders-table-wrap">
+              <table class="orders-table mgr-table">
+                <thead><tr><th>Employee</th><th>Date</th><th>Note</th><th>Status</th></tr></thead>
+                <tbody id="legacyLeaveTableBody"></tbody>
+              </table>
+            </div>
+          </section>
+          <!-- Leave requests stay in a compact sidebar beside the request history. -->
           <section class="lvreq-wait" id="lvReqWait" data-mo-skip hidden aria-label="Leave requests waiting for approval">
             <div class="lvreq-wait-h"><b>Waiting approval</b><span class="lvreq-wait-n" id="lvReqWaitCount">0</span></div>
             <ul class="lvreq-wait-list" id="lvReqWaitList"></ul>
           </section>
         </div>
-
-        <section class="list-card" id="legacyLeaveTableCard" data-mo-skip>
-          <div class="orders-head">
-            <div></div>
-            <div class="ret-head-actions">
-              <select id="legacyLeaveStatusFilter" class="control" aria-label="Filter leave records">
-                <option value="">All statuses</option>
-                <option value="pending">Pending</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
-            </div>
-          </div>
-          <div class="orders-table-wrap">
-            <table class="orders-table mgr-table">
-              <thead><tr><th>Employee</th><th>Date</th><th>Note</th><th>Status</th></tr></thead>
-              <tbody id="legacyLeaveTableBody"></tbody>
-            </table>
-          </div>
-        </section>
 
       </div>
       </div>
