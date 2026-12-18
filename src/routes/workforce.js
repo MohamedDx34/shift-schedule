@@ -25,6 +25,11 @@ const ERROR_KEYS = new Set(['up_errors', 'up_err_categories', 'up_err_seq']);
 const DB_PREFIX = 'shared:';
 const SHIFT_KEYS = new Set(['am', 'mid', 'eve', 'night']);
 const STATUS_KEYS = new Set(['pending', 'approved', 'rejected']);
+const LEAVE_DECISION_USER_ID = '7023';
+
+function canDecideLeaveRequests(user) {
+  return !!user && String(user.id).replace(/^EMP-/i, '') === LEAVE_DECISION_USER_ID;
+}
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -379,7 +384,15 @@ function mergeRows(key, current, incoming, scope, user) {
       if (!isAdmin(user) && !employeeCancels && !managerDeletesPermission) merged.push(oldRow);
       continue;
     }
-    if (JSON.stringify(oldRow) === JSON.stringify(proposed) || isAdmin(user)) {
+    if (JSON.stringify(oldRow) === JSON.stringify(proposed)) {
+      merged.push(proposed);
+    } else if (key === 'up_leave_requests' && oldRow.status === 'pending'
+        && proposed.status !== 'pending') {
+      // Leave decisions are intentionally reserved for the designated account,
+      // even when another user has the Admin role.
+      if (canDecideLeaveRequests(user) && canManagerChange(oldRow, proposed, user)) merged.push(proposed);
+      else merged.push(oldRow);
+    } else if (isAdmin(user)) {
       merged.push(proposed);
     } else if (isManager(user) && canManagerChange(oldRow, proposed, user)) {
       merged.push(proposed);

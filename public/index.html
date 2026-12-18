@@ -21435,6 +21435,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   });
 
   /* ----- Manager: the "Waiting approval" bar above the Leaves calendar ----- */
+  function canDecideLeaveReq(){ return !!currentUser && String(currentUser.id).replace(/^EMP-/i, "") === "7023"; }
   function renderLvReqWait(){
     var box = $("#lvReqWait");
     if(!box) return;
@@ -21447,13 +21448,15 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       var a = byId[r.ownerId];
       return '<li class="lvreq-item" style="--c:' + lvColor(r.ownerId) + '"><div class="lvreq-who has-av">' + nmAv(a.id, a.name) + '<b>' + esc(a.name) + "</b>" +
         "<small>" + lvShIcon(r.shift).replace(/ title="[^"]*"/, "") + esc(lvReqShiftText(r.shift)) + " · " + esc(lvReqDayLabel(r)) + "</small>" + covHintLeave(r) + "</div>" +
-        '<div class="lvreq-btns"><button type="button" class="btn-primary-sm" data-lvreq-approve="' + esc(r.id) + '">Approve</button>' +
-        '<button type="button" class="btn-ghost" data-lvreq-reject="' + esc(r.id) + '">Reject</button></div></li>';
+        (canDecideLeaveReq()
+          ? '<div class="lvreq-btns"><button type="button" class="btn-primary-sm" data-lvreq-approve="' + esc(r.id) + '">Approve</button>' +
+            '<button type="button" class="btn-ghost" data-lvreq-reject="' + esc(r.id) + '">Reject</button></div>'
+          : '<small class="lvreq-view-only">View only · account 7023 decides</small>') + '</li>';
     }).join(""));
     box.hidden = !waiting.length;
   }
   function mgrDecideLeaveReq(id, approve){
-    if(!currentUser || !isManager(currentUser)) return;
+    if(!canDecideLeaveReq()) return;
     var req = null, thisMonth = monthKey(nowISO());
     withLvReqs(function(){
       lvReqs.forEach(function(r){
