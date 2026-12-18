@@ -51,7 +51,24 @@ docker compose --profile https up -d --build
 في `supabase/migrations/` تلقائيًا، وتُحفظ علامات تنفيذها في schema خاصة غير مكشوفة عبر Data API.
 لا تضع `DATABASE_URL` أو أي مفتاح `service_role` في الواجهة أو ملفات المستودع. التطبيق يتصل بقاعدة البيانات من الخادم فقط.
 
-النشر لا ينقل الحسابات أو سجلات الموظفين القديمة تلقائيًا؛ اختبر الخدمة أولًا ببيانات اصطناعية.
+النشر لا ينقل الحسابات أو سجلات الموظفين القديمة تلقائيًا. لنقل بيانات SQLite القديمة بأمان **قبل تشغيل الخدمة على قاعدة Supabase الجديدة**:
+
+1. نزّل connection string من Supabase، واستخدم Session Pooler إذا كان الاتصال المباشر غير متاح من شبكتك.
+2. في PowerShell من جذر المشروع، أدخل الرابط عند الطلب (لن يظهر أثناء الكتابة)، ثم شغّل الاستيراد:
+
+```powershell
+$secure = Read-Host "Supabase PostgreSQL connection string" -AsSecureString
+$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+try {
+  $env:DATABASE_URL = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+  npm run import-legacy
+} finally {
+  Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+  [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+}
+```
+
+الأمر يطبّق schema migrations، وينقل الفرق والحسابات وطلبات التسجيل والأوردرات وسجلات الإجازات والإعدادات ذات الصلة، مع الحفاظ على password hashes. لا ينقل جلسات الدخول أو محاولات الدخول المؤقتة. يرفض الدمج إذا كانت جداول الوجهة تحتوي بيانات، ويمكن إعادة تشغيله بأمان على نفس البيانات المصدر. افحص أعداد الصفوف في نتيجة الأمر قبل نشر الخدمة؛ لا تضع connection string في Git أو ترسله في المحادثة.
 
 ### الطريقة 2: Node مباشرة على السيرفر
 
@@ -167,7 +184,7 @@ npm test          # 80 اختبار
 server.js · Dockerfile · docker-compose.yml · ecosystem.config.cjs
 public/index.html     الواجهة
 src/                  app · routes/ · db · security · middleware · validate
-scripts/              admin-cli (create-admin, reset-password) · backup
+scripts/              admin-cli (create-admin, reset-password) · backup · import-legacy
 supabase/migrations/  PostgreSQL schema migrations
 deploy/               Caddyfile · nginx.conf · starbase.service
 test/                 api · client-contract · extras

@@ -9,7 +9,8 @@
     "dev": "node --watch server.js",
     "create-admin": "node scripts/admin-cli.js create-admin",
     "reset-password": "node scripts/admin-cli.js reset-password",
-    "backup": "node scripts/backup.js"
+    "backup": "node scripts/backup.js",
+    "import-legacy": "node scripts/import-legacy.js"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
