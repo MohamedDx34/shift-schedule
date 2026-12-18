@@ -132,6 +132,19 @@ const MIGRATIONS = [
   UPDATE users SET role = 'Manager', role_override = 'Shift Manager'
    WHERE id IN ('EMP-7015', 'EMP-7034');
   `,
+  /* 3: restore the confirmed legacy account roles without touching employee data */
+  `
+  UPDATE users
+     SET role = CASE
+       WHEN id = 'EMP-7023' THEN 'Admin'
+       WHEN id IN ('EMP-7015', 'EMP-7034') THEN 'Manager'
+       ELSE 'Agent'
+     END,
+     role_override = CASE
+       WHEN id IN ('EMP-7015', 'EMP-7034') THEN 'Shift Manager'
+       ELSE NULL
+     END;
+  `,
 ];
 
 async function openDb(file, connectionString, requirePostgres = false) {
