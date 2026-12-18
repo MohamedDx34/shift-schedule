@@ -5,10 +5,11 @@ const V = require('../validate');
 const { requireAuth, requireManager, requireAdmin } = require('../middleware');
 const { audit } = require('../audit');
 const { nowISO, publicUser, isManager, isAdmin, sameTeam } = require('../util');
+const Q = require('../query');
 
 module.exports = function usersRoutes({ db, cfg }) {
   const r = express.Router();
-  const byId = db.prepare('SELECT * FROM users WHERE id = ?');
+  const byId = (id) => Q.get(db, 'SELECT * FROM users WHERE id = ?', id);
 
   // Same rule as the screen: the Admin edits anyone; a Manager edits Agents of their own team, and themselves.
   const canEditAccount = (viewer, target) =>
@@ -17,26 +18,26 @@ module.exports = function usersRoutes({ db, cfg }) {
   const full = (u) => ({ ...publicUser(u), active: !!u.active });
 
   /* Everyone in my scope: the Admin sees all, a Manager only their own team. */
-  r.get('/', requireManager, (req, res) => {
+  r.get('/', requireManager, async (req, res) => {
     const rows = isAdmin(req.user)
-      ? db.prepare('SELECT * FROM users ORDER BY name COLLATE NOCASE').all()
-      : db.prepare('SELECT * FROM users WHERE team_id IS ? ORDER BY name COLLATE NOCASE').all(req.user.team_id ?? null);
+      ? await Q.all(db, 'SELECT * FROM users ORDER BY name COLLATE NOCASE')
+      : await Q.all(db, 'SELECT * FROM users WHERE team_id IS ? ORDER BY name COLLATE NOCASE', req.user.team_id ?? null);
     res.json({ items: rows.map(full), total: rows.length });
   });
 
   /* A name-only directory for Agents: their team plus the Admin. No contact details. */
-  r.get('/directory', requireAuth, (req, res) => {
-    const rows = db.prepare(`SELECT id, name, role, branch, joined, team_id FROM users
-                              WHERE active = 1 AND (role = 'Admin' OR team_id IS ?) ORDER BY name COLLATE NOCASE`).all(req.user.team_id ?? null);
+  r.get('/directory', requireAuth, async (req, res) => {
+    const rows = await Q.all(db, `SELECT id, name, role, branch, joined, team_id FROM users
+                              WHERE active = TRUE AND (role = 'Admin' OR team_id IS ?) ORDER BY name COLLATE NOCASE`, req.user.team_id ?? null);
     res.json({
       items: rows.map((u) => ({ id: u.id, name: u.name, role: u.role, branch: u.branch, joined: u.joined, teamId: u.team_id == null ? null : u.team_id, active: true })),
       total: rows.length,
     });
   });
 
-  r.patch('/:id', requireManager, (req, res) => {
+  r.patch('/:id', requireManager, async (req, res) => {
     const viewer = req.user;
-    const target = byId.get(V.upper(req.params.id));
+    const target = await byId(V.upper(req.params.id));
     // Another team's people simply "don't exist" for a Manager.
     if (!target || (!isAdmin(viewer) && !sameTeam(viewer, target) && !isAdmin(target))) throw E.notFound('That account no longer exists.');
     if (!canEditAccount(viewer, target)) {
@@ -58,8 +59,8 @@ module.exports = function usersRoutes({ db, cfg }) {
     if (V.hasOwn(b, 'email')) {
       const email = V.str(b.email).trim();
       if (!V.RE_MAIL.test(email) || email.length > 120) fields.email = V.MSG.eMail;
-      else if (db.prepare('SELECT 1 FROM users WHERE email = ? AND id <> ?').get(email, target.id)
-            || db.prepare("SELECT 1 FROM account_requests WHERE email = ? AND status = 'pending'").get(email)) fields.email = V.MSG.eMailTaken;
+      else if (await Q.get(db, 'SELECT 1 FROM users WHERE lower(email) = lower(?) AND id <> ?', email, target.id)
+            || await Q.get(db, "SELECT 1 FROM account_requests WHERE lower(email) = lower(?) AND status = 'pending'", email)) fields.email = V.MSG.eMailTaken;
       else set.email = email;
     }
     if (V.hasOwn(b, 'branch')) {
@@ -78,14 +79,22 @@ module.exports = function usersRoutes({ db, cfg }) {
       if (b.teamId == null || b.teamId === '') set.team_id = null;
       else {
         const t = Number(b.teamId);
-        if (!Number.isInteger(t) || !db.prepare('SELECT 1 FROM teams WHERE id = ?').get(t)) fields.teamId = 'Choose an existing team.';
+        if (!Number.isInteger(t) || !(await Q.get(db, 'SELECT 1 FROM teams WHERE id = ?', t))) fields.teamId = 'Choose an existing team.';
         else set.team_id = t;
       }
     }
     if (Object.keys(fields).length) throw E.validation(fields);
     if (!Object.keys(set).length) return res.json({ user: full(target) });
 
-    db.transaction(() => {
+    if (db.kind === 'postgres') {
+      await db.transaction(async (tx) => {
+        const cols = Object.keys(set);
+        await tx.run(`UPDATE users SET ${cols.map((c) => `${c} = @${c}`).join(', ')}, updated_at = @updated_at WHERE id = @id`,
+          { ...set, updated_at: nowISO(), id: target.id });
+        if (set.name) await tx.run('UPDATE orders SET agent_name = ? WHERE agent_id = ?', set.name, target.id);
+        if ('team_id' in set) await tx.run('UPDATE orders SET team_id = ? WHERE agent_id = ?', set.team_id, target.id);
+      });
+    } else db.transaction(() => {
       const cols = Object.keys(set);
       db.prepare(`UPDATE users SET ${cols.map((c) => `${c} = @${c}`).join(', ')}, updated_at = @updated_at WHERE id = @id`)
         .run({ ...set, updated_at: nowISO(), id: target.id });
@@ -94,25 +103,30 @@ module.exports = function usersRoutes({ db, cfg }) {
       if ('team_id' in set) db.prepare('UPDATE orders SET team_id = ? WHERE agent_id = ?').run(set.team_id, target.id);
     })();
 
-    const after = byId.get(target.id);
+    const after = await byId(target.id);
     const notes = [];
     if (set.team_id !== undefined) notes.push('team changed');
     if (set.role) notes.push(`role → ${set.role}`);
-    audit(db, req, 'Account edited', `${after.name} (${after.id})${notes.length ? ' · ' + notes.join(', ') : ''}`);
+    await audit(db, req, 'Account edited', `${after.name} (${after.id})${notes.length ? ' · ' + notes.join(', ') : ''}`);
     res.json({ user: full(after) });
   });
 
-  r.delete('/:id', requireAdmin, (req, res) => {
-    const target = byId.get(V.upper(req.params.id));
+  r.delete('/:id', requireAdmin, async (req, res) => {
+    const target = await byId(V.upper(req.params.id));
     if (!target) throw E.notFound('That account no longer exists.');
     if (target.id === req.user.id) throw E.forbidden("You can't delete your own account while signed in.");
     if (isAdmin(target)) throw E.forbidden("The Admin account can't be deleted.");
 
-    db.transaction(() => {
+    if (db.kind === 'postgres') {
+      await db.transaction(async (tx) => {
+        await tx.run('DELETE FROM users WHERE id = ?', target.id);
+        if (cfg.purgeOrdersOnUserDelete) await tx.run('DELETE FROM orders WHERE agent_id = ?', target.id);
+      });
+    } else db.transaction(() => {
       db.prepare('DELETE FROM users WHERE id = ?').run(target.id);   // sessions go with it (ON DELETE CASCADE)
       if (cfg.purgeOrdersOnUserDelete) db.prepare('DELETE FROM orders WHERE agent_id = ?').run(target.id);
     })();
-    audit(db, req, 'Account deleted', `${target.name} (${target.id})`);
+    await audit(db, req, 'Account deleted', `${target.name} (${target.id})`);
     res.json({ ok: true });
   });
 

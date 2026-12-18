@@ -13,7 +13,7 @@ async function startServer(overrides = {}) {
   const server = ctx.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
-  return { ...ctx, base, stop: async () => { server.closeAllConnections(); await new Promise((r) => server.close(r)); ctx.close(); } };
+  return { ...ctx, base, stop: async () => { server.closeAllConnections(); await new Promise((r) => server.close(r)); await ctx.close(); } };
 }
 
 /** A tiny browser: keeps the session cookie between calls, like the real page does. */

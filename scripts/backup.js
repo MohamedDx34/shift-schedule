@@ -10,6 +10,7 @@ const { buildConfig } = require('../src/config');
 
 async function main() {
   const cfg = buildConfig();
+  if (cfg.databaseUrl) throw new Error('This backup command only supports SQLite. Use Supabase database backups for PostgreSQL.');
   const dir = process.argv[2] || path.join(path.dirname(cfg.databasePath), 'backups');
   const keep = Math.max(1, Number.parseInt(process.env.BACKUP_KEEP, 10) || 14);
   fs.mkdirSync(dir, { recursive: true });

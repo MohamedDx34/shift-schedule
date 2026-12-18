@@ -6,6 +6,7 @@ const { requireAuth } = require('../middleware');
 const { audit } = require('../audit');
 const { nowISO, newOrderId, isManager, isAdmin } = require('../util');
 const { loadSourceRecord } = require('./sources');
+const Q = require('../query');
 
 /*
  * Who sees what (same rule as the screens):
@@ -18,9 +19,9 @@ module.exports = function ordersRoutes({ db, cfg }) {
   const r = express.Router();
   r.use(requireAuth);
 
-  const orderById = db.prepare('SELECT * FROM orders WHERE id = ?');
-  const orderByNumber = db.prepare('SELECT * FROM orders WHERE number = ? AND id <> ?');
-  const userById = db.prepare('SELECT id, name, role, team_id, active FROM users WHERE id = ?');
+  const orderById = (id) => Q.get(db, 'SELECT * FROM orders WHERE id = ?', id);
+  const orderByNumber = (number, id) => Q.get(db, 'SELECT * FROM orders WHERE lower(number) = lower(?) AND id <> ?', number, id);
+  const userById = (id) => Q.get(db, 'SELECT id, name, role, team_id, active FROM users WHERE id = ?', id);
   const isDone = (status) => V.COMPLETED_STATUSES.includes(status);
 
   const canSee = (user, o) =>
@@ -38,11 +39,11 @@ module.exports = function ordersRoutes({ db, cfg }) {
     return out;
   }
   const shapeComment = (c) => ({ id: String(c.id), authorId: c.author_id, authorName: c.author_name, text: c.text, createdAt: c.created_at });
-  const commentsOf = (id) => db.prepare('SELECT * FROM order_comments WHERE order_id = ? ORDER BY id').all(id);
+  const commentsOf = (id) => Q.all(db, 'SELECT * FROM order_comments WHERE order_id = ? ORDER BY id', id);
 
   // An order I may not see does not exist as far as I can tell.
-  function loadVisible(req) {
-    const o = orderById.get(V.str(req.params.id));
+  async function loadVisible(req) {
+    const o = await orderById(V.str(req.params.id));
     if (!o || !canSee(req.user, o)) throw E.notFound('That order no longer exists.');
     return o;
   }
@@ -67,7 +68,7 @@ module.exports = function ordersRoutes({ db, cfg }) {
    * Reads and checks the order fields of a request. Creating needs them all; editing only checks what was sent.
    * Returns the columns that really change (`out`) and the per-field messages (`fields`).
    */
-  function readFields(body, existing) {
+  async function readFields(body, existing) {
     const fields = {}, out = {};
     const creating = !existing;
     const has = (k) => V.hasOwn(body, k);
@@ -104,7 +105,7 @@ module.exports = function ordersRoutes({ db, cfg }) {
     const sourceSent = has('source');
     if (payment && (creating || (sourceSent && body.source !== existing.source) || out.payment !== undefined)) {
       const source = sourceSent ? V.str(body.source) : existing.source;
-      const lists = V.effectiveSources(loadSourceRecord(db));
+      const lists = V.effectiveSources(await loadSourceRecord(db));
       if (!source || !lists[payment].includes(source)) fields.source = 'Choose the order source.';
       else if (creating || source !== existing.source) out.source = source;
     }
@@ -118,7 +119,7 @@ module.exports = function ordersRoutes({ db, cfg }) {
   }
 
   /* ---------- list ---------- */
-  r.get('/', (req, res) => {
+  r.get('/', async (req, res) => {
     const q = req.query;
     const clamp = (v, lo, hi, d) => { const n = parseInt(V.str(v), 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
     const limit = clamp(q.limit, 1, 500, 50), offset = clamp(q.offset, 0, 1e9, 0);
@@ -144,24 +145,24 @@ module.exports = function ordersRoutes({ db, cfg }) {
     if (search) { where.push("(o.number LIKE ? ESCAPE '\\' OR o.customer_phone LIKE ? ESCAPE '\\')"); params.push(`%${V.likeEscape(search)}%`, `%${V.likeEscape(search)}%`); }
 
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const total = db.prepare(`SELECT COUNT(*) AS c FROM orders o ${clause}`).get(...params).c;
-    const rows = db.prepare(`SELECT o.* FROM orders o ${clause} ORDER BY o.created_at DESC, o.id DESC LIMIT ? OFFSET ?`).all(...params, limit, offset);
+    const total = (await Q.get(db, `SELECT COUNT(*) AS c FROM orders o ${clause}`, ...params)).c;
+    const rows = await Q.all(db, `SELECT o.* FROM orders o ${clause} ORDER BY o.created_at DESC, o.id DESC LIMIT ? OFFSET ?`, ...params, limit, offset);
 
     const byOrder = new Map();
     if (q.withComments === '1' && rows.length) {
-      const cs = db.prepare(`SELECT * FROM order_comments WHERE order_id IN (${rows.map(() => '?').join(',')}) ORDER BY id`).all(...rows.map((o) => o.id));
+      const cs = await Q.all(db, `SELECT * FROM order_comments WHERE order_id IN (${rows.map(() => '?').join(',')}) ORDER BY id`, ...rows.map((o) => o.id));
       for (const c of cs) { if (!byOrder.has(c.order_id)) byOrder.set(c.order_id, []); byOrder.get(c.order_id).push(c); }
     }
     res.json({ items: rows.map((o) => shape(o, byOrder.get(o.id) || [])), total, limit, offset });
   });
 
-  r.get('/:id', (req, res) => {
-    const o = loadVisible(req);
-    res.json({ order: shape(o, commentsOf(o.id)) });
+  r.get('/:id', async (req, res) => {
+    const o = await loadVisible(req);
+    res.json({ order: shape(o, await commentsOf(o.id)) });
   });
 
   /* ---------- create ---------- */
-  r.post('/', (req, res) => {
+  r.post('/', async (req, res) => {
     const b = req.body ?? {};
     const viewer = req.user;
 
@@ -170,7 +171,7 @@ module.exports = function ordersRoutes({ db, cfg }) {
     const asId = V.upper(b.agentId);
     if (asId && asId !== viewer.id) {
       if (!isManager(viewer)) throw E.forbidden('You can only create orders for yourself.');
-      const target = userById.get(asId);
+      const target = await userById(asId);
       if (!target || !target.active) throw E.validation({ agentId: 'That employee no longer exists.' });
       if (!isAdmin(viewer) && (target.team_id ?? null) !== (viewer.team_id ?? null)) throw E.forbidden("That employee isn't on your team.");
       owner = target;
@@ -181,36 +182,36 @@ module.exports = function ordersRoutes({ db, cfg }) {
       id = V.str(b.id);
       if (!V.RE_ORDER_ID.test(id)) throw E.validation({ id: 'That order id is not valid.' });
     }
-    const { out, fields } = readFields(b, null);
+    const { out, fields } = await readFields(b, null);
     if (Object.keys(fields).length) throw E.validation(fields);
-    if (orderById.get(id)) throw E.conflict('duplicate_id', 'An order with that id already exists.');
-    const dup = orderByNumber.get(out.number, id);
+    if (await orderById(id)) throw E.conflict('duplicate_id', 'An order with that id already exists.');
+    const dup = await orderByNumber(out.number, id);
     if (dup) throw E.validation({ number: dupMessage(viewer, out.number, dup, owner.id) });
 
     const now = nowISO();
     try {
-      db.prepare(`INSERT INTO orders (id, number, amount_cents, customer_phone, payment, source, status, agent_id, agent_name, team_id, created_at, completed_at)
-                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .run(id, out.number, out.amount_cents, out.customer_phone, out.payment, out.source, out.status,
-             owner.id, owner.name, owner.team_id ?? null, now, isDone(out.status) ? now : null);
+      await Q.run(db, `INSERT INTO orders (id, number, amount_cents, customer_phone, payment, source, status, agent_id, agent_name, team_id, created_at, completed_at)
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+        id, out.number, out.amount_cents, out.customer_phone, out.payment, out.source, out.status,
+        owner.id, owner.name, owner.team_id ?? null, now, isDone(out.status) ? now : null);
     } catch (e) {
-      if (String(e.code).startsWith('SQLITE_CONSTRAINT')) throw E.validation({ number: `Order ${out.number} already exists.` });   // lost a race with another request
+      if (Q.isConstraintError(e)) throw E.validation({ number: `Order ${out.number} already exists.` });
       throw e;
     }
-    audit(db, req, owner.id === viewer.id ? 'Order created' : 'Order created (manager)', `order ${out.number}`);
-    res.status(201).json({ order: shape(orderById.get(id)) });
+    await audit(db, req, owner.id === viewer.id ? 'Order created' : 'Order created (manager)', `order ${out.number}`);
+    res.status(201).json({ order: shape(await orderById(id)) });
   });
 
   /* ---------- edit ---------- */
-  r.patch('/:id', (req, res) => {
-    const existing = loadVisible(req);
-    const { out, fields } = readFields(req.body ?? {}, existing);
+  r.patch('/:id', async (req, res) => {
+    const existing = await loadVisible(req);
+    const { out, fields } = await readFields(req.body ?? {}, existing);
     if (Object.keys(fields).length) throw E.validation(fields);
     if (out.number !== undefined) {
-      const dup = orderByNumber.get(out.number, existing.id);
+      const dup = await orderByNumber(out.number, existing.id);
       if (dup) throw E.validation({ number: dupMessage(req.user, out.number, dup, existing.agent_id) });
     }
-    if (!Object.keys(out).length) return res.json({ order: shape(existing, commentsOf(existing.id)) });
+    if (!Object.keys(out).length) return res.json({ order: shape(existing, await commentsOf(existing.id)) });
 
     const now = nowISO();
     const set = { ...out, updated_at: now };
@@ -219,32 +220,32 @@ module.exports = function ordersRoutes({ db, cfg }) {
     else if (!nowDone && wasDone) set.completed_at = null; // reopened: back to Active orders
 
     try {
-      db.prepare(`UPDATE orders SET ${Object.keys(set).map((c) => `${c} = @${c}`).join(', ')} WHERE id = @id`).run({ ...set, id: existing.id });
+      await Q.run(db, `UPDATE orders SET ${Object.keys(set).map((c) => `${c} = @${c}`).join(', ')} WHERE id = @id`, { ...set, id: existing.id });
     } catch (e) {
-      if (String(e.code).startsWith('SQLITE_CONSTRAINT')) throw E.validation({ number: `Order ${out.number} already exists.` });
+      if (Q.isConstraintError(e)) throw E.validation({ number: `Order ${out.number} already exists.` });
       throw e;
     }
-    const after = orderById.get(existing.id);
-    audit(db, req, existing.agent_id === req.user.id ? 'Order edited' : 'Order edited (manager)', `order ${after.number}`);
-    res.json({ order: shape(after, commentsOf(after.id)) });
+    const after = await orderById(existing.id);
+    await audit(db, req, existing.agent_id === req.user.id ? 'Order edited' : 'Order edited (manager)', `order ${after.number}`);
+    res.json({ order: shape(after, await commentsOf(after.id)) });
   });
 
-  r.delete('/:id', (req, res) => {
-    const o = loadVisible(req);
-    db.prepare('DELETE FROM orders WHERE id = ?').run(o.id);   // its comments go with it
-    audit(db, req, 'Order deleted', `order ${o.number}`);
+  r.delete('/:id', async (req, res) => {
+    const o = await loadVisible(req);
+    await Q.run(db, 'DELETE FROM orders WHERE id = ?', o.id);
+    await audit(db, req, 'Order deleted', `order ${o.number}`);
     res.json({ ok: true });
   });
 
   /* ---------- comments ---------- */
-  r.post('/:id/comments', (req, res) => {
-    const o = loadVisible(req);
+  r.post('/:id/comments', async (req, res) => {
+    const o = await loadVisible(req);
     const text = V.str((req.body ?? {}).text).trim();
     if (!text) throw E.validation({ text: 'Write a comment first.' });
     if (text.length > 500) throw E.validation({ text: 'Keep the comment to 500 characters or fewer.' });
     const now = nowISO();
-    const info = db.prepare('INSERT INTO order_comments (order_id, author_id, author_name, text, created_at) VALUES (?,?,?,?,?)')
-      .run(o.id, req.user.id, req.user.name, text, now);
+    const info = await Q.run(db, 'INSERT INTO order_comments (order_id, author_id, author_name, text, created_at) VALUES (?,?,?,?,?)',
+      o.id, req.user.id, req.user.name, text, now);
     res.status(201).json({ comment: { id: String(info.lastInsertRowid), authorId: req.user.id, authorName: req.user.name, text, createdAt: now } });
   });
 

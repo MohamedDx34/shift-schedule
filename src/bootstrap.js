@@ -2,6 +2,7 @@
 const V = require('./validate');
 const S = require('./security');
 const { nowISO, currentMonth } = require('./util');
+const Q = require('./query');
 
 // The accounts the front-end used to create in the browser when demo mode was on (password: demo123).
 const DEMO_ACCOUNTS = [
@@ -22,20 +23,20 @@ async function createUser(db, cfg, u, { skipPasswordPolicy = false } = {}) {
   if (!V.ROLES.includes(u.role)) throw new Error(`Role must be one of ${V.ROLES.join(', ')}.`);
   if (typeof u.password !== 'string' || (!skipPasswordPolicy && u.password.length < 8)) throw new Error(V.MSG.ePassShort);
   if (u.password.length > S.MAX_PASSWORD) throw new Error(V.MSG.ePassLong);
-  if (db.prepare('SELECT 1 FROM users WHERE id = ?').get(id)) throw new Error(V.MSG.eIdTaken);
-  if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) throw new Error(V.MSG.eMailTaken);
+  if (await Q.get(db, 'SELECT 1 FROM users WHERE id = ?', id)) throw new Error(V.MSG.eIdTaken);
+  if (await Q.get(db, 'SELECT 1 FROM users WHERE lower(email) = lower(?)', email)) throw new Error(V.MSG.eMailTaken);
 
   const now = nowISO();
   const hash = await S.hashPassword(u.password);
-  db.prepare(`INSERT INTO users (id, name, mobile, email, role, branch, joined, team_id, password_hash, active, created_at, updated_at)
-              VALUES (?,?,?,?,?,?,?,?,?,1,?,?)`)
-    .run(id, name, mobile, email, u.role, u.branch || 'Not assigned yet', u.joined || currentMonth(cfg.timeZone), u.teamId ?? null, hash, now, now);
+  await Q.run(db, `INSERT INTO users (id, name, mobile, email, role, branch, joined, team_id, password_hash, active, created_at, updated_at)
+              VALUES (?,?,?,?,?,?,?,?,?,TRUE,?,?)`,
+    id, name, mobile, email, u.role, u.branch || 'Not assigned yet', u.joined || currentMonth(cfg.timeZone), u.teamId ?? null, hash, now, now);
   return id;
 }
 
 /** Runs on every start: demo accounts (only into an empty database) and the first Admin (only when none exists). */
 async function bootstrap(db, cfg, log = console) {
-  const empty = db.prepare('SELECT COUNT(*) AS c FROM users').get().c === 0;
+  const empty = (await Q.get(db, 'SELECT COUNT(*) AS c FROM users')).c === 0;
 
   if (cfg.demoMode && empty) {
     // demo123 is 7 characters, shorter than the 8 the sign-up form asks for, so demo seeding skips that rule.
@@ -43,7 +44,7 @@ async function bootstrap(db, cfg, log = console) {
     if (!cfg.quiet) log.warn('DEMO MODE: created the demo accounts (EMP-2481 agent, EMP-1001 manager, EMP-9000 admin; password demo123). Do not use this in production.');
   }
 
-  if (!db.prepare("SELECT 1 FROM users WHERE role = 'Admin'").get()) {
+  if (!(await Q.get(db, "SELECT 1 FROM users WHERE role = 'Admin'"))) {
     const a = cfg.admin || {};
     if (a.id && a.name && a.email && a.mobile && a.password) {
       await createUser(db, cfg, { id: a.id, name: a.name, email: a.email, mobile: a.mobile, password: a.password, role: 'Admin' });

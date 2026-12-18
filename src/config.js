@@ -33,6 +33,8 @@ function buildConfig(overrides = {}) {
     port: num(env.PORT, 3000),
     host: env.HOST || '0.0.0.0',
     databasePath: env.DATABASE_PATH || path.join(ROOT, 'data', 'starbase.db'),
+    databaseUrl: env.DATABASE_URL || '',
+    requirePostgres: flag(env.REQUIRE_POSTGRES, false),
     publicDir: path.join(ROOT, 'public'),
 
     // Demo accounts (EMP-2481 / 1001 / 9000 ... password demo123). Never in production.

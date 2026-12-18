@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const Database = require('better-sqlite3');
+const { createPostgresDb } = require('./postgres');
 
 // Each entry runs once, in order; PRAGMA user_version remembers how far this database got.
 // Never edit an entry that has shipped: add a new one at the end instead.
@@ -121,14 +122,59 @@ const MIGRATIONS = [
   `,
 ];
 
-function openDb(file) {
+async function openDb(file, connectionString, requirePostgres = false) {
+  if (connectionString) {
+    const db = createPostgresDb(connectionString);
+    try {
+      await db.migrate();
+      return db;
+    } catch (error) {
+      await db.close();
+      throw error;
+    }
+  }
+  if (requirePostgres) throw new Error('DATABASE_URL is required; refusing to start with a local SQLite database.');
+
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new Database(file);
+  db.kind = 'sqlite';
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
   migrate(db);
+  ensureAncillarySchema(db);
   return db;
+}
+
+function ensureAncillarySchema(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS leave_records (
+      id TEXT PRIMARY KEY,
+      employee_id TEXT NOT NULL,
+      date TEXT NOT NULL,
+      shift TEXT,
+      note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled')),
+      created_at INTEGER NOT NULL DEFAULT 0,
+      decided_at INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL DEFAULT 'legacy',
+      migrated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_leave_records_employee ON leave_records(employee_id);
+    CREATE INDEX IF NOT EXISTS idx_leave_records_date ON leave_records(date);
+    CREATE INDEX IF NOT EXISTS idx_leave_records_status ON leave_records(status);
+    CREATE TABLE IF NOT EXISTS notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      related_id TEXT,
+      created_at INTEGER NOT NULL,
+      read_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_id, created_at);
+  `);
 }
 
 function migrate(db) {

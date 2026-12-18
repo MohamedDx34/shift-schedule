@@ -7603,7 +7603,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
    account list already known. Everything after that is asynchronous (fetch). */
 (function(){
   "use strict";
-  var API = window.UPApi = { enabled: false, demo: false, user: null, users: [], teams: [], orders: {}, sourcesRecord: null, onUnauthorized: null, _sig: "" };
+  var API = window.UPApi = { enabled: false, demo: false, user: null, users: [], teams: [], orders: {}, sourcesRecord: null, sharedState: {}, legacyLeaves: [], onUnauthorized: null, _sig: "" };
 
   function mkErr(status, body){
     var e = body && body.error ? body.error : {};
@@ -7651,8 +7651,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   }
   function paths(user){
     if(!user) return { teams: "/api/teams/public" };
-    if(user.role === "Agent") return { users: "/api/users/directory", teams: "/api/teams", sources: "/api/sources" };
-    return { users: "/api/users", requests: "/api/accounts/requests?status=all", teams: "/api/teams", sources: "/api/sources" };
+    if(user.role === "Agent") return { users: "/api/users/directory", teams: "/api/teams", sources: "/api/sources", workforce: "/api/workforce/state" };
+    return { users: "/api/users", requests: "/api/accounts/requests?status=all", teams: "/api/teams", sources: "/api/sources", workforce: "/api/workforce/state" };
   }
   function ord(o){
     var r = { id: o.id, number: o.number, amount: o.amount, customerPhone: o.customerPhone || "", payment: o.payment, source: o.source, status: o.status,
@@ -7689,9 +7689,13 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     var orders = API.orders, sources = API.sourcesRecord;
     if(res.orders){ orders = {}; res.orders.forEach(function(o){ var k = String(o.agentId).toUpperCase(); (orders[k] = orders[k] || []).push(ord(o)); }); }
     if(res.sources) sources = res.sources.record || null;
+    var sharedState = res.workforce ? (res.workforce.state || {}) : API.sharedState;
+    var legacyLeaves = res.workforce ? (res.workforce.legacyLeaves || []) : API.legacyLeaves;
     if(!user){ orders = {}; sources = null; }
-    var sig = JSON.stringify([list, teams, orders, sources]), changed = sig !== API._sig;
+    if(!user){ sharedState = {}; legacyLeaves = []; }
+    var sig = JSON.stringify([list, teams, orders, sources, sharedState, legacyLeaves]), changed = sig !== API._sig;
     API._sig = sig; API.user = user; API.users = list; API.teams = teams; API.orders = orders; API.sourcesRecord = sources;
+    API.sharedState = sharedState; API.legacyLeaves = legacyLeaves;
     return changed;
   }
 
@@ -8030,6 +8034,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   function makeStore(area){
     var mem = {};   // values the browser refused to keep (storage full, private mode, sandboxed frame) — newest copy, memory only
     var warnedAt = 0;
+    var sharedWorkforceKeys = ["up_leaves", "up_leaves_hist", "up_leave_requests", "up_leave_limit", "up_leave_closed", "up_permissions", "up_archive"];
     function warnFailed(){
       var now = Date.now();
       if(now - warnedAt < 20000) return;   // one warning at a time, not one per save
@@ -8045,7 +8050,11 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       },
       // true = saved for real, false = only kept in memory until the page closes
       set: function(k, v){
-        try{ window[area].setItem(k, v); delete mem[k]; return true; }
+        try{
+          window[area].setItem(k, v); delete mem[k];
+          if(area === "localStorage" && sharedWorkforceKeys.indexOf(k) >= 0 && !sharedStateHydrating && typeof queueSharedStateSave === "function") queueSharedStateSave(k, v);
+          return true;
+        }
         catch(e){ mem[k] = v; warnFailed(); return false; }
       },
       remove: function(k){
@@ -8057,6 +8066,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   function has(o, k){ return Object.prototype.hasOwnProperty.call(o, k); }
   var store = makeStore("localStorage");       // survives closing the browser
   var session = makeStore("sessionStorage");   // cleared when the tab closes
+  var sharedStateHydrating = false;
 
   function readJSON(s, key, fallback){
     var raw = s.get(key);
@@ -25514,6 +25524,98 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     return shown;
   }
   function apiSafe(fn){ try{ if(typeof fn === "function") fn(); }catch(e){} }
+  var apiStateKeys = ["up_leaves", "up_leaves_hist", "up_leave_requests", "up_leave_limit", "up_leave_closed", "up_permissions", "up_archive"];
+  var apiStateQueue = {}, apiStateBusy = {}, apiStateUserKey = "up_api_workforce_user";
+
+  function legacyWorkforceDefaults(){
+    var rows = Array.isArray(API.legacyLeaves) ? API.legacyLeaves : [], approved = rows.filter(function(row){ return row.status === "approved"; });
+    var cur = monthKey(nowISO()), history = {}, requests = rows.filter(function(row){ return ["pending", "approved", "rejected"].indexOf(row.status) >= 0; })
+      .map(function(row){
+        var date = String(row.date || ""), createdAt = new Date(Number(row.createdAt) || 0).toISOString();
+        return { id: String(row.id), ownerId: String(row.employeeId), ownerName: row.name || row.employeeId,
+          shift: row.shift || "", day: Number(date.slice(-2)), month: date.slice(0, 7), status: row.status,
+          createdAt: createdAt, decidedBy: null, decidedByName: null,
+          decidedAt: row.decidedAt ? new Date(Number(row.decidedAt)).toISOString() : null,
+          note: row.note || "", source: row.source || "legacy" };
+      });
+    function calendar(month){
+      var value = { month: month, map: {}, shifts: {}, at: {} };
+      approved.filter(function(row){ return String(row.date).slice(0, 7) === month; }).forEach(function(row){
+        var day = Number(String(row.date).slice(-2)), id = String(row.employeeId);
+        if(day < 1 || day > 31) return;
+        if(!value.map[id]) value.map[id] = [];
+        if(value.map[id].indexOf(day) < 0) value.map[id].push(day);
+        if(["am", "mid", "eve", "night"].indexOf(row.shift) >= 0) value.shifts[id + ":" + day] = row.shift;
+        if(row.createdAt) value.at[id + ":" + day] = new Date(Number(row.createdAt)).toISOString();
+      });
+      return value;
+    }
+    approved.forEach(function(row){
+      var month = String(row.date).slice(0, 7);
+      if(/^\d{4}-\d{2}$/.test(month) && month !== cur && !history[month]) history[month] = calendar(month);
+    });
+    return { up_leaves: calendar(cur), up_leaves_hist: history, up_leave_requests: requests };
+  }
+
+  function applyServerWorkforceState(){
+    if(!API.enabled || !API.user) return false;
+    var previousUser = store.get(apiStateUserKey), switched = previousUser && previousUser !== API.user.id, changed = false;
+    var legacyDefaults = legacyWorkforceDefaults();
+    sharedStateHydrating = true;
+    try{
+      if(switched) apiStateKeys.forEach(function(k){ store.remove(k); });
+      apiStateKeys.forEach(function(k){
+        if(Object.prototype.hasOwnProperty.call(API.sharedState || {}, k)){
+          var value = JSON.stringify(API.sharedState[k]);
+          if(store.get(k) !== value){ store.set(k, value); changed = true; }
+        }else if((switched || store.get(k) === null) && Object.prototype.hasOwnProperty.call(legacyDefaults, k)){
+          var legacyValue = JSON.stringify(legacyDefaults[k]);
+          if(store.get(k) !== legacyValue){ store.set(k, legacyValue); changed = true; }
+        }else if(switched && store.get(k) !== null){
+          store.remove(k); changed = true;
+        }
+      });
+      store.set(apiStateUserKey, API.user.id);
+    }finally{ sharedStateHydrating = false; }
+
+    if((!previousUser || switched) && isManager(API.user)){
+      apiStateKeys.forEach(function(k){
+        if(!Object.prototype.hasOwnProperty.call(API.sharedState || {}, k)){
+          var raw = store.get(k);
+          if(raw !== null) queueSharedStateSave(k, raw);
+        }
+      });
+    }
+    return changed;
+  }
+
+  function queueSharedStateSave(key, raw){
+    if(!API.enabled || !API.user || apiStateKeys.indexOf(key) < 0) return;
+    var value;
+    try{ value = JSON.parse(raw); }
+    catch(e){ toast("A shared workforce update could not be saved because its data is invalid."); return; }
+    apiStateQueue[key] = value;
+    if(apiStateBusy[key]) return;
+    apiStateBusy[key] = true;
+    function sendNext(){
+      if(!Object.prototype.hasOwnProperty.call(apiStateQueue, key)){ apiStateBusy[key] = false; return; }
+      var next = apiStateQueue[key];
+      delete apiStateQueue[key];
+      API.request("PUT", "/api/workforce/state/" + encodeURIComponent(key), { value: next }, { noAuthRedirect: true })
+        .then(function(result){
+          API.sharedState[key] = result.value;
+          sharedStateHydrating = true;
+          try{ store.set(key, JSON.stringify(result.value)); }
+          finally{ sharedStateHydrating = false; }
+          sendNext();
+        }, function(error){
+          apiStateBusy[key] = false;
+          toast(apiErrText(error));
+          API.refresh().then(function(){ apiAfterRefresh(); }, function(){});
+        });
+    }
+    sendNext();
+  }
 
   // Resolves to the signed-in account, null for a wrong ID/password, or false when a message was already shown.
   function apiLogin(id, pw, remember){
@@ -25525,10 +25627,11 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       return false;
     });
   }
-  function apiLoginDone(){ applySources(API.sourcesRecord); }
+  function apiLoginDone(){ applySources(API.sourcesRecord); applyServerWorkforceState(); }
   function apiLogout(){ return API.logout().then(function(){ return API.refresh(); }).then(function(){}, function(){}); }
 
   function apiAfterRefresh(){
+    var workforceChanged = applyServerWorkforceState();
     scopeCache = null; invalidateAgentsCache();
     if(currentUser){
       var fresh = findAccount(currentUser.id);
@@ -25539,6 +25642,14 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     applySources(API.sourcesRecord);
     apiSafe(refreshSourceViews); apiSafe(refreshOrders); apiSafe(renderMgrAnalysisMonth);
     apiSafe(renderUser); apiSafe(renderMgrAccounts); apiSafe(refreshAcctCounts); apiSafe(renderManager); apiSafe(renderTeams); apiSafe(renderNotif);
+    if(workforceChanged){
+      permissions = loadPermissions(); lvReqs = loadLvReqs();
+      apiSafe(renderHome); apiSafe(renderPermission);
+      if(currentUser && isManager(currentUser)){
+        apiSafe(function(){ renderMgrPermissions(agentsList()); });
+        apiSafe(renderLeaveCal);
+      }
+    }
   }
 
   // Run API calls one after another, then reload the lists so the screen shows what the server really has.
@@ -25635,6 +25746,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   }
 
   if(API.enabled){
+    if(API.user) applyServerWorkforceState();
     var apiSignedOutMsg = false;
     API.onUnauthorized = function(){
       if(!currentUser || apiSignedOutMsg) return;

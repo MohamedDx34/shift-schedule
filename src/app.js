@@ -19,7 +19,7 @@ async function createApp(overrides = {}) {
     throw new Error('DEMO_MODE is on while NODE_ENV=production. Demo accounts share a known password (demo123). Turn DEMO_MODE off.');
   }
 
-  const db = openDb(cfg.databasePath);
+  const db = await openDb(cfg.databasePath, cfg.databaseUrl, cfg.requirePostgres);
   await bootstrap(db, cfg);
 
   const app = express();
@@ -36,8 +36,9 @@ async function createApp(overrides = {}) {
   api.use(mw.loadSession(db, cfg));
 
   // The front-end calls this first: it only switches on "API mode" when it gets { ok: true }.
-  api.get('/health', (req, res) => {
-    db.prepare('SELECT 1').get();
+  api.get('/health', async (req, res) => {
+    if (db.kind === 'postgres') await db.get('SELECT 1');
+    else db.prepare('SELECT 1').get();
     res.json({ ok: true, demo: cfg.demoMode, time: new Date().toISOString() });
   });
   const ctx = { db, cfg };
@@ -48,6 +49,7 @@ async function createApp(overrides = {}) {
   api.use('/orders', require('./routes/orders')(ctx));
   api.use('/sources', require('./routes/sources')(ctx));
   api.use('/audit', require('./routes/audit')(ctx));
+  api.use('/workforce', require('./routes/workforce')(ctx));
   api.use(mw.notFound);
   app.use('/api', api);
 
@@ -79,16 +81,21 @@ async function createApp(overrides = {}) {
   app.use(mw.errorHandler(cfg));
 
   /* ---------------- housekeeping ---------------- */
-  const sweep = () => {
+  const sweep = async () => {
     const now = Date.now();
-    db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
-    db.prepare('DELETE FROM login_attempts WHERE locked_until < ? AND updated_at < ?').run(now, now - 86_400_000);
+    if (db.kind === 'postgres') {
+      await db.run('DELETE FROM sessions WHERE expires_at < ?', now);
+      await db.run('DELETE FROM login_attempts WHERE locked_until < ? AND updated_at < ?', now, now - 86_400_000);
+    } else {
+      db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
+      db.prepare('DELETE FROM login_attempts WHERE locked_until < ? AND updated_at < ?').run(now, now - 86_400_000);
+    }
   };
-  sweep();
-  const timer = setInterval(() => { try { sweep(); } catch (e) { console.error('sweep failed:', e.message); } }, 3_600_000);
+  void sweep().catch((e) => console.error('sweep failed:', e.message));
+  const timer = setInterval(() => { void sweep().catch((e) => console.error('sweep failed:', e.message)); }, 3_600_000);
   timer.unref();
 
-  const close = () => { clearInterval(timer); db.close(); };
+  const close = async () => { clearInterval(timer); await db.close(); };
   return { app, db, cfg, close };
 }
 

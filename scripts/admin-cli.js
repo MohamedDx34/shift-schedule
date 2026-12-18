@@ -10,6 +10,7 @@ const { createUser } = require('../src/bootstrap');
 const S = require('../src/security');
 const V = require('../src/validate');
 const { nowISO } = require('../src/util');
+const Q = require('../src/query');
 
 function flags() {
   const out = {};
@@ -30,40 +31,49 @@ async function main() {
   const cmd = process.argv[2];
   const f = flags();
   const cfg = buildConfig();
-  const db = openDb(cfg.databasePath);
+  const db = await openDb(cfg.databasePath, cfg.databaseUrl, cfg.requirePostgres);
 
-  if (cmd === 'create-admin') {
-    if (db.prepare("SELECT id FROM users WHERE role = 'Admin'").get()) throw new Error('An Admin account already exists. There is only one Admin; use "reset-password" if it was forgotten.');
-    const id = await createUser(db, cfg, {
-      id: f.id || await ask('Employee ID (EMP-0000): '),
-      name: f.name || await ask('Full name: '),
-      email: f.email || await ask('Email: '),
-      mobile: f.mobile || await ask('Mobile (01xxxxxxxxx): '),
-      password: f.password || await ask('Password (8+ characters): ', true),
-      role: 'Admin',
-    });
-    console.log(`Admin ${id} created. Sign in at the site with that ID.`);
-  } else if (cmd === 'reset-password') {
-    const id = V.upper(f.id === true ? '' : f.id) || V.upper(await ask('Employee ID to reset: '));
-    const user = db.prepare('SELECT id, name FROM users WHERE id = ?').get(id);
-    if (!user) throw new Error(`No account ${id}.`);
-    const pw = (typeof f.password === 'string' && f.password) || await ask(`New password for ${user.name} (8+ characters): `, true);
-    if (pw.length < 8) throw new Error(V.MSG.ePassShort);
-    if (pw.length > S.MAX_PASSWORD) throw new Error(V.MSG.ePassLong);
-    const hash = await S.hashPassword(pw);
-    db.transaction(() => {
-      db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(hash, nowISO(), id);
-      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);          // signed out everywhere
-      db.prepare('DELETE FROM login_attempts WHERE key IN (?, ?)').run(`login:${id}`, `pw:${id}`);   // and unlocked
-    })();
-    db.prepare('INSERT INTO audit_log (at, actor_id, actor_name, action, detail) VALUES (?,?,?,?,?)')
-      .run(nowISO(), null, 'command line', 'Password reset', `${user.name} (${id})`);
-    console.log(`Password for ${user.name} (${id}) was reset. They were signed out everywhere.`);
-  } else {
-    console.log('Commands: create-admin | reset-password');
-    process.exitCode = 1;
+  try {
+    if (cmd === 'create-admin') {
+      if (await Q.get(db, "SELECT id FROM users WHERE role = 'Admin'")) throw new Error('An Admin account already exists. There is only one Admin; use "reset-password" if it was forgotten.');
+      const id = await createUser(db, cfg, {
+        id: f.id || await ask('Employee ID (EMP-0000): '),
+        name: f.name || await ask('Full name: '),
+        email: f.email || await ask('Email: '),
+        mobile: f.mobile || await ask('Mobile (01xxxxxxxxx): '),
+        password: f.password || await ask('Password (8+ characters): ', true),
+        role: 'Admin',
+      });
+      console.log(`Admin ${id} created. Sign in at the site with that ID.`);
+    } else if (cmd === 'reset-password') {
+      const id = V.upper(f.id === true ? '' : f.id) || V.upper(await ask('Employee ID to reset: '));
+      const user = await Q.get(db, 'SELECT id, name FROM users WHERE id = ?', id);
+      if (!user) throw new Error(`No account ${id}.`);
+      const pw = (typeof f.password === 'string' && f.password) || await ask(`New password for ${user.name} (8+ characters): `, true);
+      if (pw.length < 8) throw new Error(V.MSG.ePassShort);
+      if (pw.length > S.MAX_PASSWORD) throw new Error(V.MSG.ePassLong);
+      const hash = await S.hashPassword(pw);
+      if (db.kind === 'postgres') {
+        await db.transaction(async (tx) => {
+          await tx.run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', hash, nowISO(), id);
+          await tx.run('DELETE FROM sessions WHERE user_id = ?', id);
+          await tx.run('DELETE FROM login_attempts WHERE key IN (?, ?)', `login:${id}`, `pw:${id}`);
+        });
+      } else db.transaction(() => {
+        db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(hash, nowISO(), id);
+        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+        db.prepare('DELETE FROM login_attempts WHERE key IN (?, ?)').run(`login:${id}`, `pw:${id}`);
+      })();
+      await Q.run(db, 'INSERT INTO audit_log (at, actor_id, actor_name, action, detail) VALUES (?,?,?,?,?)',
+        nowISO(), null, 'command line', 'Password reset', `${user.name} (${id})`);
+      console.log(`Password for ${user.name} (${id}) was reset. They were signed out everywhere.`);
+    } else {
+      console.log('Commands: create-admin | reset-password');
+      process.exitCode = 1;
+    }
+  } finally {
+    await db.close();
   }
-  db.close();
 }
 
 main().catch((e) => { console.error('Error:', e.message); process.exit(1); });

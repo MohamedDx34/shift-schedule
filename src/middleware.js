@@ -2,6 +2,7 @@
 const { ApiError, E } = require('./errors');
 const { hashToken } = require('./security');
 const { isManager, isAdmin, isSecureRequest } = require('./util');
+const Q = require('./query');
 
 /* ---------- response headers ---------- */
 function securityHeaders(cfg) {
@@ -63,22 +64,21 @@ function readCookie(req, name) {
 
 /** Looks the cookie up and puts req.user / req.sessionId on the request (or leaves them empty for a visitor). */
 function loadSession(db, cfg) {
-  const find = db.prepare(`
+  const find = `
     SELECT s.id AS sid, s.last_seen_at AS seen,
            u.id, u.name, u.mobile, u.email, u.role, u.branch, u.joined, u.team_id
       FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.id = ? AND s.expires_at > ? AND u.active = 1`);
-  const touch = db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?');
-  return (req, res, next) => {
+     WHERE s.id = ? AND s.expires_at > ? AND u.active = TRUE`;
+  return async (req, res, next) => {
     req.user = null; req.sessionId = null;
     const token = readCookie(req, cfg.cookieName);
     if (token && token.length < 200) {
       const now = Date.now();
-      const row = find.get(hashToken(token), now);
+      const row = await Q.get(db, find, hashToken(token), now);
       if (row) {
         const { sid, seen, ...user } = row;
         req.user = user; req.sessionId = sid;
-        if (now - seen > 5 * 60_000) touch.run(now, sid);
+        if (now - seen > 5 * 60_000) await Q.run(db, 'UPDATE sessions SET last_seen_at = ? WHERE id = ?', now, sid);
       }
     }
     next();

@@ -1,5 +1,6 @@
 'use strict';
 const crypto = require('crypto');
+const Q = require('./query');
 
 /* ---------- passwords: scrypt with a random salt per password ---------- */
 const N = 32768, R = 8, P = 1, KEYLEN = 64;
@@ -42,14 +43,32 @@ const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex');
    5 wrong passwords -> 30 s lock; every further lock doubles, up to 15 min. A quiet hour starts it over. */
 const MAX_TRIES = 5, BASE_LOCK_MS = 30_000, MAX_LOCK_MS = 15 * 60_000, FORGET_MS = 60 * 60_000;
 
-function lockLeftMs(db, key) {
-  const r = db.prepare('SELECT locked_until FROM login_attempts WHERE key = ?').get(key);
+async function lockLeftMs(db, key) {
+  const r = await Q.get(db, 'SELECT locked_until FROM login_attempts WHERE key = ?', key);
   return r ? Math.max(0, r.locked_until - Date.now()) : 0;
 }
 
 /** Records a failure; returns how many ms the key is now locked for (0 = not locked). */
-function recordFail(db, key) {
+async function recordFail(db, key) {
   const now = Date.now();
+  if (db.kind === 'postgres') {
+    return db.transaction(async (tx) => {
+      await tx.run('INSERT INTO login_attempts (key, fails, lock_count, locked_until, updated_at) VALUES (?,0,0,0,?) ON CONFLICT(key) DO NOTHING', key, now);
+      let r = await tx.get('SELECT * FROM login_attempts WHERE key = ? FOR UPDATE', key);
+      if (now - r.updated_at > FORGET_MS && r.locked_until < now) r = null;
+      let fails = (r ? r.fails : 0) + 1;
+      let lockCount = r ? r.lock_count : 0;
+      let lockedUntil = r ? r.locked_until : 0;
+      if (fails >= MAX_TRIES) {
+        lockCount += 1;
+        lockedUntil = now + Math.min(BASE_LOCK_MS * 2 ** (lockCount - 1), MAX_LOCK_MS);
+        fails = 0;
+      }
+      await tx.run('UPDATE login_attempts SET fails = ?, lock_count = ?, locked_until = ?, updated_at = ? WHERE key = ?',
+        fails, lockCount, lockedUntil, now, key);
+      return Math.max(0, lockedUntil - now);
+    });
+  }
   return db.transaction(() => {
     let r = db.prepare('SELECT * FROM login_attempts WHERE key = ?').get(key);
     if (r && now - r.updated_at > FORGET_MS && r.locked_until < now) r = null;
@@ -68,7 +87,7 @@ function recordFail(db, key) {
   })();
 }
 
-const clearFails = (db, key) => db.prepare('DELETE FROM login_attempts WHERE key = ?').run(key);
+const clearFails = (db, key) => Q.run(db, 'DELETE FROM login_attempts WHERE key = ?', key);
 
 const lockMessage = (ms) => `Too many wrong attempts. Try again in ${Math.ceil(ms / 1000)} seconds.`;
 

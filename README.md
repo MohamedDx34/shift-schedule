@@ -1,7 +1,8 @@
 # Starbase — مشروع كامل (واجهة + باك اند)
 
 مشروع **Starbase** كامل في فولدر واحد: الواجهة ("Liquid Glass Nebula") موجودة في `public/index.html`،
-والسيرفر (Node.js + Express + SQLite) بيقدّمها **وكمان** الـ API بتاعها من نفس العنوان.
+والسيرفر (Node.js + Express) بيقدّمها **وكمان** الـ API بتاعها من نفس العنوان. SQLite للتطوير المحلي؛
+والنشر ممكن يستخدم PostgreSQL في Supabase.
 مفيش CORS ولا إعدادات إضافية، وكل حاجة بتشتغل بأمر واحد.
 
 > ⚠️ **اقرا قسم "إيه اللي بيتحفظ على السيرفر وإيه لأ" تحت قبل ما تعتمد على النظام في الشغل الفعلي.**
@@ -38,6 +39,20 @@ docker compose --profile https up -d --build
 عمل أول Admin جوه الكونتينر: `docker compose exec app node scripts/admin-cli.js create-admin`
 (أو حط `ADMIN_*` في `.env` قبل أول تشغيل).
 
+### Render + Supabase PostgreSQL
+
+ملف `render.yaml` يجهّز خدمة Node على Render. اربط المستودع من Render Blueprint، ثم أضف القيم السرية المطلوبة
+مباشرةً في Render (لا تحفظها في Git ولا ترسلها في المحادثة):
+
+- `DATABASE_URL`: اتصال PostgreSQL لمشروع Supabase. استخدم connection string مناسبة لخادم دائم مثل Session Pooler.
+- `ADMIN_ID`, `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_MOBILE`, `ADMIN_PASSWORD`: بيانات أول Admin؛ تُستخدم فقط إذا لم يوجد Admin.
+
+`REQUIRE_POSTGRES=true` يمنع تشغيل Render على SQLite مؤقتة بالخطأ. عند بدء الخدمة، تطبّق migrations الموجودة
+في `supabase/migrations/` تلقائيًا، وتُحفظ علامات تنفيذها في schema خاصة غير مكشوفة عبر Data API.
+لا تضع `DATABASE_URL` أو أي مفتاح `service_role` في الواجهة أو ملفات المستودع. التطبيق يتصل بقاعدة البيانات من الخادم فقط.
+
+النشر لا ينقل الحسابات أو سجلات الموظفين القديمة تلقائيًا؛ اختبر الخدمة أولًا ببيانات اصطناعية.
+
 ### الطريقة 2: Node مباشرة على السيرفر
 
 ```bash
@@ -58,17 +73,17 @@ npm start                                  # أو: pm2 start ecosystem.config.cj
 
 ## إيه اللي بيتحفظ على السيرفر وإيه لأ
 
-الفرونت بيخزّن بياناته في المتصفح (localStorage)، والباك اند بيزامن منها **4 حاجات بس**:
+الفرونت بيخزّن بياناته في المتصفح (localStorage)، والباك اند بيزامن البيانات التالية بين الأجهزة:
 
 | على السيرفر (مشترك بين كل المستخدمين) | لسه في متصفح كل مستخدم لوحده |
 |---|---|
-| الحسابات وطلبات التسجيل والموافقة | **الإجازات وطلبات الإجازة والأذونات**، تقويم الإجازات، الحد اليومي، الأيام المقفولة |
-| الفرق | المتابعات (follow-ups)، الحضور، الاستراحات، الجدول، الملاحظات، الأخطاء، التقييمات، التبديلات، الـ leads، الأهداف… |
-| الأوردرات وتعليقاتها | (حوالي 35 نوع بيانات، القايمة الكاملة: `grep 'up_' public/index.html`) |
-| قايمة الـ sources | |
+| الحسابات وطلبات التسجيل والموافقة | المتابعات (follow-ups)، الحضور، الاستراحات، الجدول، الملاحظات، الأخطاء، التقييمات، التبديلات، الـ leads، الأهداف… |
+| الفرق | |
+| الأوردرات وتعليقاتها | |
+| قايمة الـ sources، الإجازات وطلباتها، الأذونات وأرشيفها وإعدادات التقويم | |
 
-يعني: **موظف يبعت طلب إجازة من جهازه، المدير على جهازه مش هيشوفه** (ولا العكس). الأوردرات والحسابات بتشتغل بشكل صح بين الأجهزة.
-لو عايز باقي الصفحات تتشارك بين الأجهزة لازم تتبني لها endpoints على السيرفر (الأولوية المنطقية: الإجازات والأذونات).
+طلبات الإجازة والأذونات وتغييرات المدير بتتزامن على السيرفر، والسجلات القديمة الموجودة بجدول `leave_records` بتظهر للمستخدمين المخولين.
+أما باقي بيانات المتصفح المذكورة في العمود الثاني فما زالت محلية وتحتاج endpoints مستقلة لمزامنتها.
 
 ## تعديلات الواجهة (صفحة الإجازات)
 
@@ -104,6 +119,8 @@ npm start                                  # أو: pm2 start ecosystem.config.cj
 | GET/POST/DELETE | `/api/accounts/requests[/:id/approve\|reject]` | Manager (فريقه) / Admin | طلبات التسجيل |
 | GET/POST/PATCH/DELETE | `/api/orders[/:id]` + `/:id/comments` | حسب النطاق | الأوردرات (فلاتر: `status payment source agentId from to q completed`) |
 | GET/PUT, POST `/rename` | `/api/sources` | Manager+ للكتابة | قايمة الـ sources |
+| GET | `/api/workforce/state` | بحسب الدور والفريق | حالة الإجازات والأذونات المشتركة |
+| PUT | `/api/workforce/state/:key` | بحسب الدور والفريق | تحديث مفتاح من الحالة المشتركة |
 | GET | `/api/audit` | Admin | سجل النشاط |
 
 **مين بيشوف إيه (على السيرفر نفسه):** Agent = أوردراته · Manager = أوردرات فريقه + أوردراته · Admin = كله.
@@ -125,20 +142,21 @@ npm start                                  # أو: pm2 start ecosystem.config.cj
 
 ## الداتابيز والنسخ الاحتياطي
 
-SQLite في ملف واحد (`DATABASE_PATH`). نسخة احتياطية آمنة والسيرفر شغّال:
+SQLite المحلي في ملف واحد (`DATABASE_PATH`). نسخة احتياطية آمنة والسيرفر شغّال:
 
 ```bash
 npm run backup                              # -> data/backups/starbase-YYYYMMDD-HHMMSS.db (بيحتفظ بآخر 14)
 docker compose exec app node scripts/backup.js /data/backups     # في Docker
 ```
 
-جدّلها بـ cron يوميًا وانسخها بعيد عن السيرفر. التغييرات في الجداول بتتطبق تلقائيًا (migrations في `src/db.js`، **متعدّلش migration اتنشر**).
-SQLite مناسب لسيرفر واحد؛ لأكتر من نسخة هتحتاج داتابيز مركزية.
+جدّلها بـ cron يوميًا وانسخها بعيد عن السيرفر. التغييرات المحلية بتتطبق تلقائيًا (migrations في `src/db.js`،
+**متعدّلش migration اتنشر**). أمر `npm run backup` خاص بـ SQLite فقط؛ نسخ PostgreSQL الاحتياطية تُدار من Supabase.
+تغييرات PostgreSQL موجودة في `supabase/migrations/`، ويُمنع تعديل migration سبق تطبيقه.
 
 ## الاختبارات
 
 ```bash
-npm test          # 68 اختبار
+npm test          # 80 اختبار
 ```
 
 `test/client-contract.test.js` بيشغّل **client الفرونت الحقيقي** (`UPApi`) ضد سيرفر فعلي، فلو الفرونت والباك اند اختلفوا بيكشفه.
@@ -150,6 +168,7 @@ server.js · Dockerfile · docker-compose.yml · ecosystem.config.cjs
 public/index.html     الواجهة
 src/                  app · routes/ · db · security · middleware · validate
 scripts/              admin-cli (create-admin, reset-password) · backup
+supabase/migrations/  PostgreSQL schema migrations
 deploy/               Caddyfile · nginx.conf · starbase.service
 test/                 api · client-contract · extras
 ```

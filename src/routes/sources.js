@@ -5,19 +5,47 @@ const V = require('../validate');
 const { requireAuth, requireManager } = require('../middleware');
 const { audit } = require('../audit');
 const { nowISO } = require('../util');
+const Q = require('../query');
 
 const KEY = 'sources';
 
 function loadSourceRecord(db) {
-  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(KEY);
+  if (db.kind === 'postgres') {
+    return Q.get(db, 'SELECT value FROM settings WHERE key = ?', KEY).then(parseSourceRecord);
+  }
+  return parseSourceRecord(db.prepare('SELECT value FROM settings WHERE key = ?').get(KEY));
+}
+
+function parseSourceRecord(row) {
   if (!row) return null;
   try { return JSON.parse(row.value); } catch { return null; }
 }
 
 function saveSourceRecord(db, record) {
-  db.prepare(`INSERT INTO settings (key, value, updated_at) VALUES (?,?,?)
-              ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`)
-    .run(KEY, JSON.stringify(record), nowISO());
+  return Q.run(db, `INSERT INTO settings (key, value, updated_at) VALUES (?,?,?)
+                    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    KEY, JSON.stringify(record), nowISO());
+}
+
+function renamedRecord(record, from, to) {
+  if (!record || record.v !== 2) return record;
+  for (const p of ['cash', 'insurance']) {
+    const seen = new Set();
+    record[p] = (Array.isArray(record[p]) ? record[p] : []).map((x) => (x === from ? to : x)).filter((x) => {
+      const k = V.sourceKey(x);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }
+  const renames = Object.assign(Object.create(null), record.renames || {});
+  for (const k of Object.keys(renames)) {
+    if (renames[k] === from) renames[k] = to;
+    if (V.sourceKey(k) === V.sourceKey(to)) delete renames[k];
+  }
+  renames[from] = to;
+  record.renames = renames;
+  return record;
 }
 
 /** Accepts the front-end's record ({ v:2, cash, insurance, renames, base }) and returns a cleaned copy, or throws. */
@@ -61,12 +89,12 @@ function normalizeRecord(raw) {
 function sourcesRoutes({ db }) {
   const r = express.Router();
 
-  r.get('/', requireAuth, (req, res) => res.json({ record: loadSourceRecord(db) }));   // null = nobody changed the built-in lists yet
+  r.get('/', requireAuth, async (req, res) => res.json({ record: await loadSourceRecord(db) }));   // null = nobody changed the built-in lists yet
 
-  r.put('/', requireManager, (req, res) => {
+  r.put('/', requireManager, async (req, res) => {
     const record = normalizeRecord((req.body ?? {}).record);
-    saveSourceRecord(db, record);
-    audit(db, req, 'Order sources saved', `cash ${record.cash.length}, insurance ${record.insurance.length}`);
+    await saveSourceRecord(db, record);
+    await audit(db, req, 'Order sources saved', `cash ${record.cash.length}, insurance ${record.insurance.length}`);
     res.json({ ok: true, record });
   });
 
@@ -74,7 +102,7 @@ function sourcesRoutes({ db }) {
    * Rename one source everywhere: every saved order that carries the old label (all employees) is rewritten.
    * The screen also PUTs the new list, and the two requests can arrive in either order, so this is safe to repeat.
    */
-  r.post('/rename', requireManager, (req, res) => {
+  r.post('/rename', requireManager, async (req, res) => {
     const b = req.body ?? {};
     const from = V.clean(b.from), to = V.clean(b.to);
     const fields = {};
@@ -84,31 +112,25 @@ function sourcesRoutes({ db }) {
     if (Object.keys(fields).length) throw E.validation(fields);
     if (from === to) return res.json({ ok: true, updated: 0 });
 
-    const updated = db.transaction(() => {
-      const info = db.prepare('UPDATE orders SET source = ? WHERE source = ?').run(to, from);
-      const rec = loadSourceRecord(db);
-      if (rec && rec.v === 2) {
-        for (const p of ['cash', 'insurance']) {
-          const seen = new Set();
-          rec[p] = (Array.isArray(rec[p]) ? rec[p] : []).map((x) => (x === from ? to : x)).filter((x) => {
-            const k = V.sourceKey(x);
-            if (seen.has(k)) return false;
-            seen.add(k);
-            return true;
-          });
-        }
-        const renames = Object.assign(Object.create(null), rec.renames || {});
-        for (const k of Object.keys(renames)) {
-          if (renames[k] === from) renames[k] = to;           // A -> B, then B -> C: A now points at C
-          if (V.sourceKey(k) === V.sourceKey(to)) delete renames[k];
-        }
-        renames[from] = to;
-        rec.renames = renames;
-        saveSourceRecord(db, rec);
-      }
-      return info.changes;
-    })();
-    audit(db, req, 'Order source renamed', `${from} → ${to} (${updated} orders)`);
+    let updated;
+    if (db.kind === 'postgres') {
+      updated = await db.transaction(async (tx) => {
+        const info = await tx.run('UPDATE orders SET source = ? WHERE source = ?', to, from);
+        const rec = renamedRecord(await loadSourceRecord(tx), from, to);
+        if (rec) await saveSourceRecord(tx, rec);
+        return info.changes;
+      });
+    } else {
+      updated = db.transaction(() => {
+        const info = db.prepare('UPDATE orders SET source = ? WHERE source = ?').run(to, from);
+        const rec = renamedRecord(loadSourceRecord(db), from, to);
+        if (rec) db.prepare(`INSERT INTO settings (key, value, updated_at) VALUES (?,?,?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`)
+          .run(KEY, JSON.stringify(rec), nowISO());
+        return info.changes;
+      })();
+    }
+    await audit(db, req, 'Order source renamed', `${from} → ${to} (${updated} orders)`);
     res.json({ ok: true, updated });
   });
 
