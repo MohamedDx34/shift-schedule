@@ -1,133 +1,155 @@
-# Starbase — Backend
+# Starbase — مشروع كامل (واجهة + باك اند)
 
-باك اند مشروع **Starbase** (واجهة "Liquid Glass Nebula"). Node.js + Express + SQLite.
-السيرفر بيقدّم الصفحة نفسها **وكمان** الـ API بتاعها من نفس العنوان، فمفيش CORS ولا إعدادات إضافية.
+مشروع **Starbase** كامل في فولدر واحد: الواجهة ("Liquid Glass Nebula") موجودة في `public/index.html`،
+والسيرفر (Node.js + Express + SQLite) بيقدّمها **وكمان** الـ API بتاعها من نفس العنوان.
+مفيش CORS ولا إعدادات إضافية، وكل حاجة بتشتغل بأمر واحد.
 
-## تشغيل سريع
+> ⚠️ **اقرا قسم "إيه اللي بيتحفظ على السيرفر وإيه لأ" تحت قبل ما تعتمد على النظام في الشغل الفعلي.**
+
+## تشغيل سريع (من غير Docker)
 
 ```bash
 npm install
 cp .env.example .env        # عدّل اللي تحتاجه
-npm run create-admin        # بيسألك على بيانات الـ Admin الأول (الباسورد مش بيظهر وانت بتكتبه)
+npm run create-admin        # بيسألك على بيانات الـ Admin الأول
 npm start                   # http://localhost:3000
 ```
 
-عايز تجرّب بسرعة؟ شغّل بحسابات الديمو (باسورد كلها `demo123`):
+للتجربة بحسابات الديمو (الباسورد `demo123`): `DEMO_MODE=true npm start`
+(`EMP-2481` / `2502` / `2517` موظفين · `EMP-1001` Manager · `EMP-9000` Admin). محتاج **Node 22 أو أحدث**.
+
+## نشر على سيرفر
+
+### الطريقة 1: Docker (الأسهل)
 
 ```bash
-DEMO_MODE=true npm start
+cp .env.example .env         # املا ADMIN_* (أو شغّل create-admin بعدين)
+docker compose up -d --build        # يشتغل على http://SERVER_IP:3000
 ```
 
-| الحساب | الدور |
+البيانات بتتحفظ في volume اسمه `starbase-data` فمبتضيعش لما تحدّث الكود.
+**مع HTTPS تلقائي** (محتاج دومين موجّه للسيرفر وبورتات 80/443 مفتوحة):
+
+```bash
+# في .env:   DOMAIN=app.example.com   TRUST_PROXY=1   BIND=127.0.0.1
+docker compose --profile https up -d --build
+```
+
+عمل أول Admin جوه الكونتينر: `docker compose exec app node scripts/admin-cli.js create-admin`
+(أو حط `ADMIN_*` في `.env` قبل أول تشغيل).
+
+### الطريقة 2: Node مباشرة على السيرفر
+
+```bash
+npm ci --omit=dev
+cp .env.example .env && nano .env          # NODE_ENV=production + ADMIN_*
+npm start                                  # أو: pm2 start ecosystem.config.cjs
+```
+
+في فولدر `deploy/` جاهز: `starbase.service` (systemd) و`nginx.conf` و`Caddyfile`.
+
+> مفيش محتاج compiler على السيرفر: ملف `.npmrc` بيوقّف install scripts لأن SQLite جاي جاهز (Linux/macOS/Windows، x64 وarm64).
+> من غيره `npm ci` كان هيحاول يعمل compile ويفشل على أي سيرفر نضيف.
+
+### HTTPS — مهم
+الباسورد بيتبعت للسيرفر، فلازم HTTPS في الاستخدام الحقيقي. الكوكي بتتعلّم `Secure` **تلقائيًا** لما الاتصال HTTPS،
+وعلى HTTP عادي (زي `http://IP:3000` للتجربة) بتشتغل عادي عشان تسجيل الدخول ميفشلش. ورا nginx/Caddy **لازم** `TRUST_PROXY=1`،
+وإلا السيرفر مش هيعرف إن الاتصال HTTPS، وكل الناس هتبان IP واحد للـ rate limiter.
+
+## إيه اللي بيتحفظ على السيرفر وإيه لأ
+
+الفرونت بيخزّن بياناته في المتصفح (localStorage)، والباك اند بيزامن منها **4 حاجات بس**:
+
+| على السيرفر (مشترك بين كل المستخدمين) | لسه في متصفح كل مستخدم لوحده |
 |---|---|
-| `EMP-2481` / `EMP-2502` / `EMP-2517` | Agent |
-| `EMP-1001` | Manager |
-| `EMP-9000` | Admin |
+| الحسابات وطلبات التسجيل والموافقة | **الإجازات وطلبات الإجازة والأذونات**، تقويم الإجازات، الحد اليومي، الأيام المقفولة |
+| الفرق | المتابعات (follow-ups)، الحضور، الاستراحات، الجدول، الملاحظات، الأخطاء، التقييمات، التبديلات، الـ leads، الأهداف… |
+| الأوردرات وتعليقاتها | (حوالي 35 نوع بيانات، القايمة الكاملة: `grep 'up_' public/index.html`) |
+| قايمة الـ sources | |
 
-> المتطلبات: Node 22 أو أحدث.
+يعني: **موظف يبعت طلب إجازة من جهازه، المدير على جهازه مش هيشوفه** (ولا العكس). الأوردرات والحسابات بتشتغل بشكل صح بين الأجهزة.
+لو عايز باقي الصفحات تتشارك بين الأجهزة لازم تتبني لها endpoints على السيرفر (الأولوية المنطقية: الإجازات والأذونات).
 
-## إزاي الفرونت بيتصل بالباك اند
+## تعديلات الواجهة (صفحة الإجازات)
 
-الـ HTML فيه client جاهز (`window.UPApi`) بيشتغل في وضع الـ API **بس لو** الصفحة فيها
-`<meta name="starbase-api" content="1">`. السيرفر بيضيف التاج ده وهو بيقدّم الصفحة،
-فالملف `public/index.html` فاضل زي ما هو بالظبط (وبيفضل شغّال لو فتحته مباشرة من الجهاز في الوضع المحلي القديم).
+في `public/index.html` اتعدّلت صفحة **Leaves** عند الـ Manager:
+- لوحة **Waiting approval** بقت عمود جنب التقويم **على اليمين** (كروت رأسية، بتعمل scroll جواها، وبتفضل يمين حتى في RTL).
+  على الشاشات الأضيق من 1180px بتنزل فوق التقويم. لو مفيش طلبات بتختفي والتقويم ياخد العرض كله.
+- على كل يوم فيه طلبات منتظرة: **شارة عنبرية بأيقونة شخص + عدد الناس** (الـ hover بيظهر الأسماء)، بتقل لما تعمل Approve/Reject.
+- **الأسماء على التقويم:** كان الاسم بيتقطع لـ `Jord…` بسبب padding جانبي؛ الاسم دلوقتي ياخد عرض اليوم كله، والـ hover على الاسم بيظهر
+  **الاسم الكامل + الوردية**. (على الشاشات الضيقة جدًا الاسم الطويل لسه بيتقصّر بـ `…` والاسم الكامل في الـ hover.)
+- **اتشال سطر الإرشادات** اللي كان فوق التقويم (`Choose an employee above, then click a day…`).
+- **قفل تلقائي عند الحد اليومي:** لما عدد الناس في اليوم (إجازات موافق عليها + طلبات منتظرة) يوصل للحد، اليوم بيتقفل لوحده
+  (قفل أحمر + خلفية مخططة + `2/2`) ومحدش من الموظفين يقدر يبعت له (عندهم بيظهر **Full** ومعطّل). لو طلب اتلغى أو الحد زاد، اليوم بيتفتح لوحده.
+  القفل اليدوي لسه شغّال زي ما هو، والمدير لسه يقدر يضيف موظف بإيده على يوم مقفول.
+
+التعديلات CSS + حوالي 40 سطر JS جوه `renderLeaveCal` و`fitLeaveCal` ومعالج الضغط على `#lvCal`، تقدر تنقلها لنسخة أحدث من الواجهة.
 
 ## الـ API
 
-كل الردود JSON. الأخطاء بالشكل `{ "error": { "code", "message", "fields"?, "retryAfter"? } }`
-و`fields` بيربط كل رسالة بالحقل اللي غلط (الفرونت بيعرضها تحت الحقل).
-أي طلب غير `GET` لازم يبعت الهيدر `X-Requested-With: fetch` (حماية CSRF — الفرونت بيبعته).
+كل الردود JSON. الأخطاء: `{ "error": { "code", "message", "fields"?, "retryAfter"? } }`.
+أي طلب غير `GET` لازم يبعت الهيدر `X-Requested-With: fetch` (الفرونت بيبعته).
 
 | Method | Path | مين | وظيفته |
 |---|---|---|---|
 | GET | `/api/health` | الكل | `{ ok, demo }` |
 | GET | `/api/auth/session` | الكل | `{ user }` (أو `null`) |
-| POST | `/api/auth/signup` | الكل | طلب حساب جديد (بيستنى موافقة) |
-| POST | `/api/auth/login` | الكل | تسجيل دخول (كوكي HttpOnly) |
-| POST | `/api/auth/logout` | الكل | تسجيل خروج |
-| POST | `/api/auth/verify-password` | مسجّل | تأكيد الباسورد → `{ ok }` |
-| POST | `/api/auth/change-password` | مسجّل | بيطلّع باقي الأجهزة |
-| PATCH | `/api/auth/contact` | مسجّل | موبايل/إيميل بتاعي (بالباسورد) |
-| GET | `/api/teams/public` | الكل | قايمة الفرق لشاشة التسجيل |
-| GET / POST / PATCH / DELETE | `/api/teams[/:id]` | قراءة: مسجّل · كتابة: Admin | الفرق |
-| GET | `/api/users` | Manager/Admin | الموظفين في نطاقي |
-| GET | `/api/users/directory` | مسجّل | أسماء بس (فريقي + الـ Admin) |
-| PATCH / DELETE | `/api/users/:id` | Manager (فريقه) / Admin | تعديل / حذف (الحذف Admin بس) |
-| GET | `/api/accounts/requests?status=` | Manager/Admin | طلبات التسجيل |
-| POST | `/api/accounts/requests/:id/approve` \| `/reject` | Manager (فريقه) / Admin | موافقة / رفض |
-| DELETE | `/api/accounts/requests/:id` | Manager/Admin | مسح طلب مرفوض |
-| GET | `/api/orders?withComments=1&limit=&offset=` | مسجّل | `{ items, total, limit, offset }` + فلاتر `status payment source agentId from to q completed` |
-| GET / POST / PATCH / DELETE | `/api/orders[/:id]` | حسب النطاق | الأوردرات |
-| POST | `/api/orders/:id/comments` | اللي يشوف الأوردر | تعليق |
-| GET / PUT | `/api/sources` | قراءة: مسجّل · كتابة: Manager/Admin | قايمة الـ sources |
-| POST | `/api/sources/rename` | Manager/Admin | إعادة تسمية source في كل الأوردرات |
-| GET | `/api/audit?q=&limit=&offset=` | Admin | سجل النشاط |
+| POST | `/api/auth/signup` · `/login` · `/logout` | الكل | تسجيل / دخول / خروج |
+| POST | `/api/auth/verify-password` · `/change-password` | مسجّل | تأكيد / تغيير الباسورد |
+| PATCH | `/api/auth/contact` | مسجّل | موبايل/إيميل بتاعي |
+| GET | `/api/teams/public` | الكل | الفرق لشاشة التسجيل |
+| GET/POST/PATCH/DELETE | `/api/teams[/:id]` | كتابة: Admin | الفرق |
+| GET | `/api/users` · `/api/users/directory` | Manager+ · مسجّل | الموظفين / أسماء بس |
+| PATCH/DELETE | `/api/users/:id` | Manager (فريقه) / Admin | تعديل / حذف (Admin) |
+| GET/POST/DELETE | `/api/accounts/requests[/:id/approve\|reject]` | Manager (فريقه) / Admin | طلبات التسجيل |
+| GET/POST/PATCH/DELETE | `/api/orders[/:id]` + `/:id/comments` | حسب النطاق | الأوردرات (فلاتر: `status payment source agentId from to q completed`) |
+| GET/PUT, POST `/rename` | `/api/sources` | Manager+ للكتابة | قايمة الـ sources |
+| GET | `/api/audit` | Admin | سجل النشاط |
 
-### مين بيشوف إيه
-- **Agent** → أوردراته بس.
-- **Manager** → أوردرات فريقه (اللي من غير فريق بيكوّنوا مجموعة لوحدهم) + أوردراته.
-- **Admin** → كل حاجة.
-- رقم الأوردر **فريد على كل الموظفين**. لو متكرر بيتقال اسم صاحبه بس لو إنت مسموحلك تشوفه.
-
-الصلاحيات بتتطبّق على السيرفر نفسه، مش على الفرونت بس.
+**مين بيشوف إيه (على السيرفر نفسه):** Agent = أوردراته · Manager = أوردرات فريقه + أوردراته · Admin = كله.
+رقم الأوردر فريد على كل الموظفين.
 
 ## الأمان
 
-- الباسوردات بـ **scrypt** + salt عشوائي، والمقارنة بـ `timingSafeEqual`. الباسورد الحقيقي بيتبعت للسيرفر، فـ **لازم HTTPS في الإنتاج**.
-- الجلسة كوكي `HttpOnly` + `SameSite=Lax` (+ `Secure` في الإنتاج). في الداتابيز بنخزّن **SHA-256** للتوكن بس.
-- 5 باسوردات غلط → قفل 30 ثانية، وكل قفل بعده بيتضاعف (لحد 15 دقيقة). القفل في الداتابيز فمبيتصفّرش بإعادة تشغيل السيرفر.
-- "ID مش موجود" و"باسورد غلط" بنفس الرد ونفس الوقت تقريبًا، ورسالة "بانتظار الموافقة" مبتتقالش غير بعد ما الباسورد يبقى صح.
-- `verify-password` بيرد `200 {ok:false}` على الباسورد الغلط، **مش 401** (الفرونت بيفسّر 401 كأنك اتفصلت).
-- حماية CSRF (هيدر مخصوص + فحص `Origin`)، وهيدرز أمان وCSP، وحد أقصى لحجم الطلب، وrate limit على الدخول والتسجيل.
+- باسوردات بـ **scrypt**؛ الجلسة كوكي `HttpOnly` + `SameSite=Lax`؛ في الداتابيز SHA-256 للتوكن بس.
+- 5 باسوردات غلط → قفل 30 ثانية ويتضاعف (لحد 15 دقيقة)، محفوظ في الداتابيز.
+- "ID مش موجود" و"باسورد غلط" نفس الرد؛ `verify-password` بيرد `200 {ok:false}` مش 401.
+- حماية CSRF، هيدرز أمان وCSP، حد لحجم الطلب، rate limit على الدخول والتسجيل.
 
-## قرارات مهمة (اقرأها)
+## قرارات مهمة
 
-1. **حذف حساب موظف بيحتفظ بأوردراته** افتراضيًا. رسالة التأكيد في الفرونت بتقول إنها بتتمسح، لكن مسح سجل المبيعات مش حاجة ترجع منها. لو عايز نفس كلام الرسالة بالظبط: `PURGE_ORDERS_ON_USER_DELETE=true`.
-2. **نسيت الباسورد؟** الفرونت مفيهوش شاشة لده، فاستخدم: `npm run reset-password -- --id EMP-1234` (بيسجّل خروج الموظف من كل الأجهزة).
-3. **الـ rate limiter بيعتمد على IP**. ورا nginx أو أي proxy لازم تضبط `TRUST_PROXY=1`، وإلا كل الناس هتبان IP واحد.
-4. **الـ Admin واحد**: الـ API مش بيسمح بإعطاء دور Admin لحد، ولا بتغيير دور الـ Admin.
-5. الصفحات اللي الفرونت نفسه كاتب إنها "removed from this build" (الاستراحات، الحضور، إلخ) **مش جزء من الباك اند ده**.
-6. سجل النشاط في الفرونت محلي في المتصفح. السيرفر بيسجّل نسخة حقيقية (`/api/audit`) لكن الفرونت مش بيقراها لسه.
+1. **حذف حساب بيحتفظ بأوردراته** (رسالة الفرونت بتقول بتتمسح، لكن مسح سجل المبيعات مش بيرجع). `PURGE_ORDERS_ON_USER_DELETE=true` يخليها زي الرسالة.
+2. **نسيت الباسورد؟** `npm run reset-password -- --id EMP-1234` (بيسجّل خروج الموظف من كل الأجهزة).
+3. **الـ Admin واحد**؛ الـ API مش بيدّي دور Admin لحد.
+4. سجل النشاط جوه الفرونت محلي؛ السيرفر بيسجّل نسخة حقيقية في `/api/audit` والفرونت مش بيقراها لسه.
 
 ## الداتابيز والنسخ الاحتياطي
 
-SQLite في ملف واحد (`DATABASE_PATH`) بوضع WAL. للنسخ الاحتياطي وهو شغّال:
+SQLite في ملف واحد (`DATABASE_PATH`). نسخة احتياطية آمنة والسيرفر شغّال:
 
 ```bash
-sqlite3 data/starbase.db ".backup 'backup.db'"
+npm run backup                              # -> data/backups/starbase-YYYYMMDD-HHMMSS.db (بيحتفظ بآخر 14)
+docker compose exec app node scripts/backup.js /data/backups     # في Docker
 ```
 
-التغييرات في الجداول بتتطبق تلقائيًا عند التشغيل (migrations في `src/db.js`؛ **متعدّلش migration اتنشر**، ضيف واحدة جديدة).
-SQLite مناسب لسيرفر واحد. لو هتشغّل أكتر من نسخة، هتحتاج داتابيز مركزية.
-
-## نشر على سيرفر
-
-```bash
-NODE_ENV=production TRUST_PROXY=1 ADMIN_ID=EMP-0001 ADMIN_NAME="..." ADMIN_EMAIL=... ADMIN_MOBILE=01... ADMIN_PASSWORD=... npm start
-```
-
-شغّله ورا nginx/Caddy بـ HTTPS، واستخدم `systemd` أو `pm2` عشان يرجع يقوم لو وقع. السيرفر بيقفل بهدوء مع `SIGTERM`.
+جدّلها بـ cron يوميًا وانسخها بعيد عن السيرفر. التغييرات في الجداول بتتطبق تلقائيًا (migrations في `src/db.js`، **متعدّلش migration اتنشر**).
+SQLite مناسب لسيرفر واحد؛ لأكتر من نسخة هتحتاج داتابيز مركزية.
 
 ## الاختبارات
 
 ```bash
-npm test
+npm test          # 68 اختبار
 ```
 
-- `test/api.test.js` — كل الـ endpoints والصلاحيات وقواعد التحقق.
-- `test/client-contract.test.js` — بيشغّل **client الفرونت الحقيقي** (`UPApi` من `public/index.html`) ضد سيرفر فعلي، فلو الفرونت والباك اند اختلفوا الاختبار ده هو اللي هيكشفه.
-- `test/extras.test.js` — وضع الديمو، حارس الإنتاج، الـ rate limit.
+`test/client-contract.test.js` بيشغّل **client الفرونت الحقيقي** (`UPApi`) ضد سيرفر فعلي، فلو الفرونت والباك اند اختلفوا بيكشفه.
 
 ## هيكل المشروع
 
 ```
-server.js            نقطة التشغيل
-src/app.js           تجميع السيرفر (الـ API + الصفحة)
-src/routes/          auth · users · accounts · teams · orders · sources · audit
-src/db.js            الجداول والـ migrations
-src/security.js      الباسوردات والتوكنات والقفل
-src/middleware.js    الهيدرز · CSRF · الجلسات · الصلاحيات
-src/validate.js      قواعد التحقق ورسائلها (نفس قواعد الفرونت)
-scripts/admin-cli.js create-admin · reset-password
-public/index.html    الواجهة
+server.js · Dockerfile · docker-compose.yml · ecosystem.config.cjs
+public/index.html     الواجهة
+src/                  app · routes/ · db · security · middleware · validate
+scripts/              admin-cli (create-admin, reset-password) · backup
+deploy/               Caddyfile · nginx.conf · starbase.service
+test/                 api · client-contract · extras
 ```

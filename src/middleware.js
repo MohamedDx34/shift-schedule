@@ -1,7 +1,7 @@
 'use strict';
 const { ApiError, E } = require('./errors');
 const { hashToken } = require('./security');
-const { isManager, isAdmin } = require('./util');
+const { isManager, isAdmin, isSecureRequest } = require('./util');
 
 /* ---------- response headers ---------- */
 function securityHeaders(cfg) {
@@ -27,7 +27,7 @@ function securityHeaders(cfg) {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
     if (cfg.csp) res.setHeader('Content-Security-Policy', csp);
-    if (cfg.cookieSecure) res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
+    if (isSecureRequest(cfg, req)) res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
     next();
   };
 }
@@ -94,21 +94,6 @@ const requireAdmin = (req, res, next) => {
   if (!req.user) return next(E.unauthorized());
   return isAdmin(req.user) ? next() : next(E.forbidden('Only an Admin can do that.'));
 };
-const requirePrimaryAdmin = (cfg) => (req, res, next) => {
-  if (!req.user) return next(E.unauthorized());
-  if (!isAdmin(req.user) || req.user.id !== (cfg.primaryAdminId||'EMP-7023')) {
-    return next(E.forbidden('Only the primary Admin EMP-7023 can do that.'));
-  }
-  return next();
-};
-const requireFullAdmin = (cfg) => (req, res, next) => {
-  if (!req.user) return next(E.unauthorized());
-  var full=(cfg.fullAdminIds||[cfg.primaryAdminId||'EMP-7023']);
-  if (!isAdmin(req.user) || full.indexOf(req.user.id.toUpperCase())<0) {
-    return next(E.forbidden('Only the full Admin accounts can do that.'));
-  }
-  return next();
-};
 
 /* ---------- small in-memory rate limiter (per IP) for the open endpoints ---------- */
 function rateLimit({ windowMs, max, code = 'rate_limited', message = 'Too many requests. Please slow down and try again shortly.' }) {
@@ -154,6 +139,5 @@ function errorHandler(cfg) {
 
 module.exports = {
   securityHeaders, csrfGuard, loadSession, readCookie,
-  requireAuth, requireManager, requireAdmin, requireFullAdmin, rateLimit, notFound, errorHandler,
-  requirePrimaryAdmin,
+  requireAuth, requireManager, requireAdmin, rateLimit, notFound, errorHandler,
 };

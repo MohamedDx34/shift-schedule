@@ -21,8 +21,11 @@ function publicUser(row) {
   };
 }
 
+/** Should the session cookie (and HSTS) be Secure for THIS request? */
+const isSecureRequest = (cfg, req) => (cfg.cookieSecure === 'auto' ? !!req.secure : !!cfg.cookieSecure);
+
 const isManager = (u) => !!u && (u.role === 'Manager' || u.role === 'Admin');
 const isAdmin = (u) => !!u && u.role === 'Admin';
 const sameTeam = (a, b) => (a.team_id == null ? null : a.team_id) === (b.team_id == null ? null : b.team_id);
 
-module.exports = { nowISO, currentMonth, newOrderId, publicUser, isManager, isAdmin, sameTeam };
+module.exports = { isSecureRequest, nowISO, currentMonth, newOrderId, publicUser, isManager, isAdmin, sameTeam };

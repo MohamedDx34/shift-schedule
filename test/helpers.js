@@ -6,8 +6,6 @@ const { createApp } = require('../src/app');
 async function startServer(overrides = {}) {
   const ctx = await createApp({
     databasePath: ':memory:', quiet: true,
-    primaryAdminId: 'EMP-9000',
-    fullAdminIds: ['EMP-9000'],
     loginRateMax: 10_000, signupRateMax: 10_000,
     admin: { id: 'EMP-9000', name: 'Workspace Owner', email: 'admin@example.com', mobile: '01000000000', password: 'AdminPass1' },
     ...overrides,

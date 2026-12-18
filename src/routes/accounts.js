@@ -2,14 +2,14 @@
 const express = require('express');
 const { E } = require('../errors');
 const V = require('../validate');
-const { requireFullAdmin } = require('../middleware');
+const { requireManager } = require('../middleware');
 const { audit } = require('../audit');
 const { nowISO, currentMonth, publicUser, isAdmin, sameTeam } = require('../util');
 
 /** Sign-up requests: list, approve, decline, remove. A Manager only handles their own team's. */
 module.exports = function accountRoutes({ db, cfg }) {
   const r = express.Router();
-  r.use(requireFullAdmin(cfg));
+  r.use(requireManager);
 
   const shape = (q) => ({
     id: q.id, empId: q.emp_id, name: q.name, mobile: q.mobile, email: q.email,

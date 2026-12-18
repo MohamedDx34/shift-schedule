@@ -47,9 +47,6 @@ async function createApp(overrides = {}) {
   api.use('/teams', require('./routes/teams')(ctx));
   api.use('/orders', require('./routes/orders')(ctx));
   api.use('/sources', require('./routes/sources')(ctx));
-  api.use('/legacy', require('./routes/legacy')(ctx));
-  api.use('/leaves', require('./routes/leaves')(ctx));
-  api.use('/notifications', require('./routes/notifications')(ctx));
   api.use('/audit', require('./routes/audit')(ctx));
   api.use(mw.notFound);
   app.use('/api', api);

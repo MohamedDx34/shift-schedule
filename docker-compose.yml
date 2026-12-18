@@ -1,0 +1,41 @@
+# Quick start:   cp .env.example .env   (edit it)   then   docker compose up -d --build
+# With HTTPS:    set DOMAIN=your.domain.com, TRUST_PROXY=1 and BIND=127.0.0.1 in .env, then
+#                docker compose --profile https up -d --build
+services:
+  app:
+    build: .
+    image: starbase:latest
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # these always win over .env, so the database can never end up outside the volume
+      NODE_ENV: production
+      PORT: "3000"
+      HOST: 0.0.0.0
+      DATABASE_PATH: /data/starbase.db
+    ports:
+      - "${BIND:-0.0.0.0}:${PUBLISH_PORT:-3000}:3000"
+    volumes:
+      - starbase-data:/data
+
+  caddy:                      # optional: automatic HTTPS certificates
+    image: caddy:2
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env to use the https profile}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  starbase-data:
+  caddy-data:
+  caddy-config:

@@ -5,7 +5,7 @@ const V = require('../validate');
 const S = require('../security');
 const { requireAuth, rateLimit, readCookie } = require('../middleware');
 const { audit } = require('../audit');
-const { nowISO, publicUser } = require('../util');
+const { nowISO, publicUser, isSecureRequest } = require('../util');
 
 module.exports = function authRoutes({ db, cfg }) {
   const r = express.Router();
@@ -31,7 +31,7 @@ module.exports = function authRoutes({ db, cfg }) {
     db.prepare('INSERT INTO sessions (id, user_id, created_at, expires_at, last_seen_at, remember, ip, user_agent) VALUES (?,?,?,?,?,?,?,?)')
       .run(S.hashToken(token), userId, now, now + ttl, now, remember ? 1 : 0, req.ip || null, (req.get('user-agent') || '').slice(0, 200));
     res.cookie(cfg.cookieName, token, {
-      httpOnly: true, sameSite: 'lax', secure: cfg.cookieSecure, path: '/',
+      httpOnly: true, sameSite: 'lax', secure: isSecureRequest(cfg, req), path: '/',
       ...(remember ? { maxAge: ttl } : {}),   // without "remember" it is a browser-session cookie
     });
   }
@@ -59,8 +59,7 @@ module.exports = function authRoutes({ db, cfg }) {
   /* Sign up = send a request. A Manager of the chosen team (or the Admin) approves it. */
   r.post('/signup', signupLimiter, async (req, res) => {
     const b = req.body ?? {};
-    let id = V.upper(b.id);
-    if (/^\d{3,12}$/.test(id)) id = 'EMP-' + id;
+    const id = V.upper(b.id);
     const name = V.clean(b.name);
     const mobile = V.str(b.mobile).replace(/\s/g, '');
     const email = V.str(b.email).trim();
@@ -102,8 +101,7 @@ module.exports = function authRoutes({ db, cfg }) {
 
   r.post('/login', loginLimiter, async (req, res) => {
     const b = req.body ?? {};
-    let id = V.upper(b.id);
-    if (/^\d{3,12}$/.test(id)) id = 'EMP-' + id;
+    const id = V.upper(b.id);
     const password = V.str(b.password);
     const remember = b.remember === true;
     const fields = {};
@@ -143,7 +141,7 @@ module.exports = function authRoutes({ db, cfg }) {
 
   r.post('/logout', (req, res) => {
     if (req.sessionId) db.prepare('DELETE FROM sessions WHERE id = ?').run(req.sessionId);
-    res.clearCookie(cfg.cookieName, { httpOnly: true, sameSite: 'lax', secure: cfg.cookieSecure, path: '/' });
+    res.clearCookie(cfg.cookieName, { httpOnly: true, sameSite: 'lax', secure: isSecureRequest(cfg, req), path: '/' });
     res.json({ ok: true });
   });
 

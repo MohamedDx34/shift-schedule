@@ -43,3 +43,62 @@ describe('rate limiting', () => {
     } finally { await srv.stop(); }
   });
 });
+
+describe('session cookie "Secure" flag', () => {
+  const login = (srv, headers = {}) => fetch(srv.base + '/api/auth/login', {
+    method: 'POST',
+    headers: { 'X-Requested-With': 'fetch', 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ id: 'EMP-9000', password: 'AdminPass1' }),
+  });
+
+  it('default (auto): plain HTTP gets a cookie the browser will keep, and a forged X-Forwarded-Proto changes nothing', async () => {
+    const srv = await startServer();
+    try {
+      for (const h of [{}, { 'X-Forwarded-Proto': 'https' }]) {
+        const r = await login(srv, h);
+        assert.equal(r.status, 200);
+        assert.doesNotMatch(r.headers.get('set-cookie'), /;\s*Secure/i);
+        assert.equal(r.headers.get('strict-transport-security'), null);
+      }
+    } finally { await srv.stop(); }
+  });
+
+  it('behind a trusted HTTPS proxy the cookie is Secure and HSTS is sent; the same server over HTTP is not', async () => {
+    const srv = await startServer({ trustProxy: 1 });
+    try {
+      const https = await login(srv, { 'X-Forwarded-Proto': 'https' });
+      assert.match(https.headers.get('set-cookie'), /;\s*Secure/i);
+      assert.match(https.headers.get('strict-transport-security'), /max-age=/);
+      const http = await login(srv);
+      assert.doesNotMatch(http.headers.get('set-cookie'), /;\s*Secure/i);
+    } finally { await srv.stop(); }
+  });
+
+  it('COOKIE_SECURE=true forces it', async () => {
+    const srv = await startServer({ cookieSecure: true });
+    try { assert.match((await login(srv)).headers.get('set-cookie'), /;\s*Secure/i); } finally { await srv.stop(); }
+  });
+});
+
+describe('backup command', () => {
+  it('writes a consistent copy of a live database and keeps only the newest N', async () => {
+    const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+    const { spawnSync } = require('node:child_process');
+    const Database = require('better-sqlite3');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-backup-'));
+    const dbFile = path.join(dir, 'live.db');
+    const srv = await startServer({ databasePath: dbFile });   // server still open, like production
+    try {
+      const run = (extra = {}) => spawnSync(process.execPath, ['scripts/backup.js', path.join(dir, 'out')], { cwd: path.join(__dirname, '..'), env: { ...process.env, DATABASE_PATH: dbFile, ...extra }, encoding: 'utf8' });
+      const first = run({ BACKUP_KEEP: '2' });
+      assert.equal(first.status, 0, first.stderr);
+      for (let i = 0; i < 2; i++) { await new Promise((r) => setTimeout(r, 1100)); assert.equal(run({ BACKUP_KEEP: '2' }).status, 0); }
+      const copies = fs.readdirSync(path.join(dir, 'out')).filter((f) => f.endsWith('.db'));
+      assert.equal(copies.length, 2, 'older copies are removed');
+      const copy = new Database(path.join(dir, 'out', copies.sort().pop()), { readonly: true });
+      assert.equal(copy.pragma('integrity_check', { simple: true }), 'ok');
+      assert.equal(copy.prepare("SELECT COUNT(*) c FROM users WHERE id = 'EMP-9000'").get().c, 1, 'the copy contains the data');
+      copy.close();
+    } finally { await srv.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});

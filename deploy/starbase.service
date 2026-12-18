@@ -1,0 +1,21 @@
+# sudo cp deploy/starbase.service /etc/systemd/system/ && sudo systemctl enable --now starbase
+# Assumes the project is in /opt/starbase, "npm ci --omit=dev" was run, and a "starbase" user owns it.
+[Unit]
+Description=Starbase employee workspace
+After=network.target
+
+[Service]
+Type=simple
+User=starbase
+WorkingDirectory=/opt/starbase
+EnvironmentFile=/opt/starbase/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/opt/starbase/data
+
+[Install]
+WantedBy=multi-user.target

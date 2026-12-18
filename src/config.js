@@ -8,6 +8,12 @@ try { process.loadEnvFile(path.join(ROOT, '.env')); } catch (e) { if (e.code !==
 
 const flag = (v, d) => (v === undefined || v === '' ? d : /^(1|true|yes|on)$/i.test(String(v).trim()));
 const num = (v, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? n : d; };
+// "auto" (default): the cookie is Secure exactly when the request really came in over HTTPS (directly, or through a
+// proxy you told Express to trust). true / false force it either way.
+function cookieSecureSetting(v) {
+  if (v === undefined || v === '' || /^auto$/i.test(String(v).trim())) return 'auto';
+  return /^(1|true|yes|on)$/i.test(String(v).trim());
+}
 function proxySetting(v) {
   if (v === undefined || v === '') return false;
   if (/^(true|yes|on)$/i.test(v)) return true;
@@ -35,7 +41,7 @@ function buildConfig(overrides = {}) {
 
     trustProxy: proxySetting(env.TRUST_PROXY),
     cookieName: 'sb_session',
-    cookieSecure: flag(env.COOKIE_SECURE, isProd),
+    cookieSecure: cookieSecureSetting(env.COOKIE_SECURE),
     sessionHours: num(env.SESSION_HOURS, 12),     // normal sign-in
     rememberDays: num(env.REMEMBER_DAYS, 30),     // "Remember me" ticked
     csp: flag(env.CSP, true),
@@ -48,8 +54,6 @@ function buildConfig(overrides = {}) {
 
     timeZone: 'Africa/Cairo',
     maxOrderAmount: 10_000_000,
-    primaryAdminId: env.PRIMARY_ADMIN_ID || 'EMP-7023',
-    fullAdminIds: (env.FULL_ADMIN_IDS || 'EMP-7023,EMP-7034,EMP-7015').split(',').map(function(id){return id.trim().toUpperCase();}).filter(Boolean),
 
     // First Admin, created on boot when no Admin exists yet (production bootstrap).
     admin: {

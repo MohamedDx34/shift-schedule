@@ -3,6 +3,7 @@ const V = require('./validate');
 const S = require('./security');
 const { nowISO, currentMonth } = require('./util');
 
+// The accounts the front-end used to create in the browser when demo mode was on (password: demo123).
 const DEMO_ACCOUNTS = [
   { id: 'EMP-2481', name: 'Jordan Lee', mobile: '01012345678', email: 'jordan.lee@workspace.com', role: 'Agent', joined: '2024-02' },
   { id: 'EMP-2502', name: 'Mona Adel', mobile: '01098765432', email: 'mona.adel@workspace.com', role: 'Agent', joined: '2024-05' },
