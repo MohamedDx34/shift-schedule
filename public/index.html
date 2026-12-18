@@ -6140,7 +6140,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
         </div>
 
         <button class="submit" id="doLogin" type="submit">Sign in</button>
-        <p class="demo" id="demoHint"><span class="nb">Demo agent —</span> <span class="nb">ID: <b>EMP-2481</b> · Password: <b>demo123</b></span><br><span class="nb">Demo manager —</span> <span class="nb">ID: <b>EMP-1001</b> · Password: <b>demo123</b></span><br><span class="nb">Demo admin —</span> <span class="nb">ID: <b>EMP-9000</b> · Password: <b>demo123</b></span></p>
+        <p class="demo" id="demoHint" hidden><span class="nb">Demo agent —</span> <span class="nb">ID: <b>EMP-2481</b> · Password: <b>demo123</b></span><br><span class="nb">Demo manager —</span> <span class="nb">ID: <b>EMP-1001</b> · Password: <b>demo123</b></span><br><span class="nb">Demo admin —</span> <span class="nb">ID: <b>EMP-9000</b> · Password: <b>demo123</b></span></p>
       </form>
 
       <!-- SIGNUP -->
@@ -7873,10 +7873,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     // Settings lets everyone change their OWN email and mobile number. Set this to false to keep that Admin-only for
     // Manager accounts (a Manager then sees those two fields locked; an Admin can always edit their own).
     managersEditOwnContact: true,
-    // Demo mode: creates the demo accounts below (showDemoHint decides whether their sign-in details are shown).
-    // Turned ON for testing — remember to set this back to false (and clear/re-check demo accounts) before
-    // going live, so no account with a known password ("demo123") is left active.
-    demoMode: true,
+    // Demo accounts are opt-in. The server enables them only when its demo mode is enabled.
+    demoMode: false,
     // Show the demo sign-in details under the Sign in button.
     // ON for testing: EMP-2481 (agent), EMP-1001 (manager), EMP-9000 (admin), password demo123.
     showDemoHint: true,
