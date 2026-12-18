@@ -4,18 +4,18 @@ const { E } = require('../errors');
 const V = require('../validate');
 const { requireAuth, requireManager, requireAdmin } = require('../middleware');
 const { audit } = require('../audit');
-const { nowISO, publicUser, isManager, isAdmin, sameTeam } = require('../util');
+const { nowISO, effectiveRole, publicUser, isManager, isAdmin, isShiftManager, sameTeam } = require('../util');
 const Q = require('../query');
 
 module.exports = function usersRoutes({ db, cfg }) {
   const r = express.Router();
-  const byId = (id) => Q.get(db, 'SELECT * FROM users WHERE id = ?', id);
+  const byId = (id) => Q.get(db, 'SELECT *, ? AS primary_admin_id FROM users WHERE id = ?', cfg.primaryAdminId, id);
 
   // Same rule as the screen: the Admin edits anyone; a Manager edits Agents of their own team, and themselves.
   const canEditAccount = (viewer, target) =>
     isAdmin(viewer) || (isManager(viewer) && sameTeam(viewer, target) && (!isManager(target) || target.id === viewer.id));
 
-  const full = (u) => ({ ...publicUser(u), active: !!u.active });
+  const full = (u) => ({ ...publicUser({ ...u, primary_admin_id: cfg.primaryAdminId }), active: !!u.active });
 
   /* Everyone in my scope: the Admin sees all, a Manager only their own team. */
   r.get('/', requireManager, async (req, res) => {
@@ -27,10 +27,16 @@ module.exports = function usersRoutes({ db, cfg }) {
 
   /* A name-only directory for Agents: their team plus the Admin. No contact details. */
   r.get('/directory', requireAuth, async (req, res) => {
-    const rows = await Q.all(db, `SELECT id, name, role, branch, joined, team_id FROM users
-                              WHERE active = TRUE AND (role = 'Admin' OR team_id IS ?) ORDER BY name COLLATE NOCASE`, req.user.team_id ?? null);
+    const rows = isShiftManager(req.user)
+      ? await Q.all(db, `SELECT id, name, role, role_override, branch, joined, team_id FROM users
+          WHERE active = TRUE ORDER BY name COLLATE NOCASE`)
+      : await Q.all(db, `SELECT id, name, role, role_override, branch, joined, team_id FROM users
+          WHERE active = TRUE AND (role = 'Admin' OR team_id IS ?) ORDER BY name COLLATE NOCASE`, req.user.team_id ?? null);
     res.json({
-      items: rows.map((u) => ({ id: u.id, name: u.name, role: u.role, branch: u.branch, joined: u.joined, teamId: u.team_id == null ? null : u.team_id, active: true })),
+      items: rows.map((u) => ({
+        id: u.id, name: u.name, role: effectiveRole({ ...u, primary_admin_id: cfg.primaryAdminId }),
+        branch: u.branch, joined: u.joined, teamId: u.team_id == null ? null : u.team_id, active: true,
+      })),
       total: rows.length,
     });
   });
@@ -67,11 +73,15 @@ module.exports = function usersRoutes({ db, cfg }) {
       const branch = V.clean(b.branch) || 'Not assigned yet';
       if (branch.length > 60) fields.branch = 'Keep the branch to 60 characters or fewer.'; else set.branch = branch;
     }
-    if (V.hasOwn(b, 'role') && b.role !== target.role) {
+    if (V.hasOwn(b, 'role') && b.role !== effectiveRole(target)) {
       if (!isAdmin(viewer)) throw E.forbidden('Only an Admin can change roles.');
       if (target.id === viewer.id) throw E.forbidden("You can't change your own role.");
       if (isAdmin(target)) throw E.forbidden("The Admin account's role can't be changed.");
-      if (b.role !== 'Agent' && b.role !== 'Manager') fields.role = 'Choose Agent or Manager.'; else set.role = b.role;
+      if (!['Agent', 'Manager', 'Shift Manager'].includes(b.role)) fields.role = 'Choose Agent, Manager, or Shift Manager.';
+      else {
+        set.role = b.role === 'Shift Manager' ? 'Manager' : b.role;
+        set.role_override = b.role === 'Shift Manager' ? 'Shift Manager' : null;
+      }
     }
     if (V.hasOwn(b, 'teamId') && (b.teamId == null ? null : Number(b.teamId)) !== (target.team_id ?? null)) {
       if (!isAdmin(viewer)) throw E.forbidden('Only an Admin can move someone to another team.');

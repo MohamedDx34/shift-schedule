@@ -7,6 +7,7 @@ async function startServer(overrides = {}) {
   const ctx = await createApp({
     databasePath: ':memory:', quiet: true,
     loginRateMax: 10_000, signupRateMax: 10_000,
+    primaryAdminId: 'EMP-9000',
     admin: { id: 'EMP-9000', name: 'Workspace Owner', email: 'admin@example.com', mobile: '01000000000', password: 'AdminPass1' },
     ...overrides,
   });

@@ -6251,11 +6251,11 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
       <span class="sidebar-label">Leaves &amp; Permissions</span>
     </button>
-    <button class="sidebar-link" type="button" data-action="manager:evaluation" data-mgr-only hidden>
+    <button class="sidebar-link" type="button" data-action="manager:evaluation" data-reviewer-only hidden>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3 6.5 7 .9-5.2 4.8 1.4 7L12 17.8 5.8 21.2l1.4-7L2 9.4l7-.9z"/></svg>
       <span class="sidebar-label">Evaluation</span>
     </button>
-    <button class="sidebar-link" type="button" data-action="manager:errors" data-mgr-only hidden>
+    <button class="sidebar-link" type="button" data-action="manager:errors" data-reviewer-only hidden>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
       <span class="sidebar-label">Mistakes</span>
     </button>
@@ -6476,7 +6476,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
         <div class="dash-grid">
 
 
-          <button class="dash-card" type="button" data-action="manager:leaves" id="dashCardMgrLeaves">
+          <button class="dash-card" type="button" data-action="manager:leaves" id="dashCardMgrLeaves" data-mgr-full>
             <span class="dash-ico ico-permission" aria-hidden="true">
               <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
             </span>
@@ -6763,7 +6763,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
         <div class="mgr-hub">
 
 
-          <button class="dash-card" type="button" data-mgr-section="leaves">
+          <button class="dash-card" type="button" data-mgr-section="leaves" data-mgr-full>
             <span class="dash-ico ico-permission" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
             <b>Leaves &amp; Permissions</b>
             <span class="stat-line" id="mgrHubLeaves"></span>
@@ -7651,7 +7651,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   }
   function paths(user){
     if(!user) return { teams: "/api/teams/public" };
-    if(user.role === "Agent") return { users: "/api/users/directory", teams: "/api/teams", sources: "/api/sources", workforce: "/api/workforce/state" };
+    if(user.role === "Agent" || user.role === "Shift Manager") return { users: "/api/users/directory", teams: "/api/teams", sources: "/api/sources", workforce: "/api/workforce/state" };
     return { users: "/api/users", requests: "/api/accounts/requests?status=all", teams: "/api/teams", sources: "/api/sources", workforce: "/api/workforce/state" };
   }
   function ord(o){
@@ -8034,7 +8034,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   function makeStore(area){
     var mem = {};   // values the browser refused to keep (storage full, private mode, sandboxed frame) — newest copy, memory only
     var warnedAt = 0;
-    var sharedWorkforceKeys = ["up_leaves", "up_leaves_hist", "up_leave_requests", "up_leave_limit", "up_leave_closed", "up_permissions", "up_archive"];
+    var sharedWorkforceKeys = ["up_leaves", "up_leaves_hist", "up_leave_requests", "up_leave_limit", "up_leave_closed", "up_permissions", "up_archive",
+      "up_notes", "up_errors", "up_err_categories", "up_err_seq", "up_evaluations", "up_kpi_template"];
     function warnFailed(){
       var now = Date.now();
       if(now - warnedAt < 20000) return;   // one warning at a time, not one per save
@@ -9958,9 +9959,10 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   function showView(view){
     if(!currentUser) return;   // the dashboard is only reachable while signed in
     if(/^(?:dashboard|orders|orderhistory|autoreview|followup|retention|retentionhistory|search|location|leads|taskdist|break|attendance|accounts)$/.test(view)) view = "home";   // pages that were removed
-    if((view === "manager" || view === "accounts") && !isManager(currentUser)) view = "home";   // Manager + Employee Accounts: managers only
-    if(view === "myeval" && isManager(currentUser)) view = "home";
-    if(view === "leads" && isManager(currentUser)) view = "home";   // Leads: agents only (managers get Lead Distributor)   // My Evaluation: agents only (managers are the ones who grade)
+    if(view === "manager" && !canReviewStaff(currentUser)) view = "home";
+    if(view === "accounts" && !isManager(currentUser)) view = "home";
+    if(view === "myeval" && canReviewStaff(currentUser)) view = "home";
+    if(view === "leads" && canReviewStaff(currentUser)) view = "home";   // Leads: employees only
     session.set(VIEW_KEY, view);
     if(!viewNavBusy && curView && curView !== view){
       if(viewStack[viewStack.length - 1] === view) viewStack.pop();            // returned to the previous page by another route
@@ -10525,9 +10527,11 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     $("#profileEmail").textContent = u.email;
     $("#profileBranch").textContent = u.branch;
     $("#profileJoined").textContent = fmtJoined(u.joined);
-    $("#sidebarManager").hidden = !isManager(u);
+    $("#sidebarManager").hidden = !canReviewStaff(u);
     $("#sidebarAccounts").hidden = !isManager(u);
     document.querySelectorAll("[data-mgr-only]").forEach(function(el){ el.hidden = !isManager(u); });
+    document.querySelectorAll("[data-reviewer-only]").forEach(function(el){ el.hidden = !canReviewStaff(u); });
+    document.querySelectorAll("[data-mgr-full]").forEach(function(el){ el.hidden = !isManager(u); });
     syncDashCards();
   }
 
@@ -10548,18 +10552,18 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     $("#dashCardTaskDist").hidden = !prefs.dashShowTaskDist;
     $("#sidebarMyEval").hidden = !(currentUser && !isManager(currentUser));   // My Evaluation: agents only
     $("#sidebarTaskDist").hidden = !prefs.dashShowTaskDist;   // Task Control: one switch controls the Home card AND the sidebar shortcut
-    var mgr = currentUser && isManager(currentUser);
+    var mgr = currentUser && isManager(currentUser), reviewer = currentUser && canReviewStaff(currentUser);
     $("#dashCardMgrFollow").hidden = !(mgr && prefs.mgrShowFollowups);
     $("#dashCardMgrBreak").hidden = !(mgr && prefs.mgrShowBreaks);
     $("#dashCardMgrAnalysis").hidden = !(mgr && prefs.mgrShowAnalysis);
-    $("#dashCardMgrEval").hidden = !(mgr && prefs.mgrShowEvaluation);
-    $("#dashCardMgrErrors").hidden = !(mgr && prefs.mgrShowErrors);
+    $("#dashCardMgrEval").hidden = !(reviewer && (isShiftManager(currentUser) || prefs.mgrShowEvaluation));
+    $("#dashCardMgrErrors").hidden = !(reviewer && (isShiftManager(currentUser) || prefs.mgrShowErrors));
     $("#dashCardMgrLeaves").hidden = !(mgr && prefs.mgrShowLeaves);
-    $("#dashCardLeads").hidden = !(currentUser && !isManager(currentUser));   // Leads: agents only
+    $("#dashCardLeads").hidden = !(currentUser && !canReviewStaff(currentUser));   // Leads: employees only
     $("#dashCardMgrLeadDist").hidden = !mgr;                                  // Lead Distributor: Manager / Admin only
     // The "Shift Manager" shortcuts block itself only makes sense while at least one of its cards is showing
     // (Lead Distributor has no on/off switch yet, so the block is always there for a Manager / Admin)
-    $("#dashMgrShortcuts").hidden = !mgr;
+    $("#dashMgrShortcuts").hidden = !reviewer;
   }
 
   function counts(){
@@ -12807,6 +12811,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   // and delete accounts (see acctSave / doDeleteAccount) — "distributing permissions" stays with the
   // single Admin account and is never delegated to a Manager.
   function isManager(u){ return !!u && (u.role === CONFIG.shiftManagerRole || u.role === CONFIG.adminRole); }
+  function isShiftManager(u){ return !!u && u.role === "Shift Manager"; }
+  function canReviewStaff(u){ return isManager(u) || isShiftManager(u); }
   function isAdmin(u){ return !!u && u.role === CONFIG.adminRole; }
   // Who may edit whose record in Employee Accounts (details): the Admin can edit anyone; a Manager can edit
   // Agents and their OWN record. Other Managers' records and the Admin's are Admin-only. Used to lock
@@ -13736,6 +13742,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   function setMgrSection(sec){
     if(sec === "leavecal") sec = "leaves";   // the Leaves calendar is no longer a page of its own: it sits inside Leaves & Permissions (also fixes an old saved position)
     if(sec !== "followups" && sec !== "breaks" && sec !== "analysis" && sec !== "evaluation" && sec !== "errors" && sec !== "leaves" && sec !== "leaddist" && sec !== "leadhist") sec = "hub";
+    if(!canReviewStaff(currentUser)) return;
+    if(isShiftManager(currentUser) && sec !== "hub" && sec !== "evaluation" && sec !== "errors") sec = "hub";
     mgrSection = sec;
     if(sec === "followups"){ mgrFuTab = "open"; syncMgrFuTabs(); }   // always open on the Distribution tab
     if(sec === "analysis"){
@@ -13755,7 +13763,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(sec === "breaks") syncBreakLockSwitch();   /* BREAK-LOCK */
     $("#mgrSecEval").hidden = sec !== "evaluation";
     $("#mgrSecErrors").hidden = sec !== "errors";
-    $("#mgrSecLeaves").hidden = sec !== "leaves";
+    $("#mgrSecLeaves").hidden = sec !== "leaves" || !isManager(currentUser);
     $("#mgrSecLeadDist").hidden = sec !== "leaddist";
     if(sec === "leaddist") renderLeadDist();
     $("#mgrSecLeadHist").hidden = sec !== "leadhist";
@@ -14255,8 +14263,13 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   }, true);
 
   function renderManager(){
-    if(!currentUser || !isManager(currentUser)) return;
+    if(!currentUser || !canReviewStaff(currentUser)) return;
     var agents = agentsList();
+    if(isShiftManager(currentUser)){
+      renderMgrEval(agents);
+      renderMgrErrors(agents);
+      return;
+    }
     var avail = onlineAgents(agents);   // only these can be handed new follow-ups
     var fuAll = fuMgr();   // only this Manager's team (the Admin gets everything)
     var pub = fuAll.filter(isPublicActive);
@@ -14334,7 +14347,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       // Pre-months format: a single template with no month of its own — file it under this month.
       var migrated = {};
       migrated[monthKey(nowISO())] = raw;
-      store.set(KPI_KEY, JSON.stringify(migrated));
+      if(isManager(currentUser)) store.set(KPI_KEY, JSON.stringify(migrated));
       return migrated;
     }
     return raw;
@@ -14345,6 +14358,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     return t;
   }
   function saveKpiTemplate(mk, t){
+    if(!isManager(currentUser)) return;
     var all = loadKpiStore();
     all[mk] = t;
     store.set(KPI_KEY, JSON.stringify(all));
@@ -14386,9 +14400,11 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     "</div>";
   }
 
-  function renderKpiBuilder(){
-    var draft = kpiEnsureDraft();
+  function renderKpiBuilder(readOnly){
     var saved = loadKpiTemplate(kpiSelectedMonth);
+    var draft = readOnly
+      ? { criteria: saved.criteria.map(function(c){ return { id:c.id, name:c.name, max:c.max }; }) }
+      : kpiEnsureDraft();
     if($("#kpiMonthSelect")){
       var kms = kpiMonths();
       $("#kpiMonthSelect").innerHTML = kms.map(function(mk){
@@ -14404,20 +14420,30 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       $("#kpiStatusBadge").textContent = applied ? "Applied" : "Not applied";
       $("#kpiStatusBadge").className = "badge " + (applied ? "badge-public" : "badge-private");
     }
-    setText($("#kpiStatusLine"), applied
-      ? ""
+    setText($("#kpiStatusLine"), readOnly
+      ? "Read-only view. This scorecard is managed by the Admin."
+      : applied ? ""
       : "Add the KPIs you want to grade agents on for " + fmtJoined(kpiSelectedMonth) + ", give each one a point value, then click Apply KPI.");
-    setText($("#kpiApplyHint"), applied && kpiDraftIsDirty(draft, saved)
-      ? "You have unapplied changes — click Apply KPI to update every agent's scorecard."
-      : "");
+    setText($("#kpiApplyHint"), readOnly ? "Employee evaluations are view-only for Shift Managers."
+      : applied && kpiDraftIsDirty(draft, saved)
+        ? "You have unapplied changes — click Apply KPI to update every agent's scorecard."
+        : "");
+    $("#kpiAddCrit").hidden = !!readOnly;
+    $("#kpiApplyBtn").hidden = !!readOnly;
+    $("#kpiCritList").querySelectorAll("input,button").forEach(function(el){
+      el.disabled = !!readOnly;
+      if(el.classList.contains("kpi-crit-remove")) el.hidden = !!readOnly;
+    });
   }
 
   $("#kpiMonthSelect").addEventListener("change", function(e){
+    if(!canReviewStaff(currentUser)) return;
     kpiSelectedMonth = e.target.value || monthKey(nowISO());
     renderMgrEval(agentsList());
   });
 
   $("#kpiAddCrit").addEventListener("click", function(){
+    if(!isManager(currentUser)) return;
     var draft = kpiEnsureDraft();
     draft.criteria.push({ id: uid(), name: "", max: 10 });
     renderKpiBuilder();
@@ -14425,6 +14451,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(names.length) names[names.length - 1].focus();
   });
   $("#kpiCritList").addEventListener("input", function(e){
+    if(!isManager(currentUser)) return;
     var draft = kpiEnsureDraft();
     var row = e.target.closest(".kpi-crit-row");
     if(!row) return;
@@ -14439,6 +14466,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     }
   });
   $("#kpiCritList").addEventListener("click", function(e){
+    if(!isManager(currentUser)) return;
     var btn = e.target.closest(".kpi-crit-remove");
     if(!btn) return;
     var draft = kpiEnsureDraft();
@@ -14458,6 +14486,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     renderKpiBuilder();
   });
   $("#kpiApplyBtn").addEventListener("click", function(){
+    if(!isManager(currentUser)) return;
     var draft = kpiEnsureDraft();
     var criteria = draft.criteria
       .map(function(c){ return { id: c.id, name: c.name.trim(), max: Math.max(0, parseInt(c.max, 10) || 0) }; })
@@ -14478,7 +14507,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       // Pre-months format: agentId -> evaluation directly — file it under this month.
       var migrated = {};
       migrated[monthKey(nowISO())] = raw;
-      store.set(EVAL_KEY, JSON.stringify(migrated));
+      if(isManager(currentUser)) store.set(EVAL_KEY, JSON.stringify(migrated));
       return migrated;
     }
     return raw;
@@ -14488,6 +14517,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     return (e && typeof e === "object" && !Array.isArray(e)) ? e : {};
   }
   function saveEvaluationsMap(mk, map){
+    if(!isManager(currentUser)) return;
     var all = loadEvalStore();
     all[mk] = map;
     store.set(EVAL_KEY, JSON.stringify(all));
@@ -14538,13 +14568,13 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     return day + ", " + ncClock(ms);
   }
 
-  function mgrEvalRowHTML(a, evaluations, tmpl){
+  function mgrEvalRowHTML(a, evaluations, tmpl, readOnly){
     var saved = evaluations[a.id] || {};
     var hasKpi = tmpl.criteria && tmpl.criteria.length > 0;
     var scored = hasKpi && saved.kpiScores && Object.keys(saved.kpiScores).length > 0;
-    var pending = !!(evalClearPending && evalClearPending.agentId === a.id);
+    var pending = !readOnly && !!(evalClearPending && evalClearPending.agentId === a.id);
     if(pending){
-      return '<tr class="eval-row is-off" data-eval-open="' + esc(a.id) + '" tabindex="-1" aria-label="Clearing evaluation for ' + esc(a.name) + '">' +
+      return '<tr class="eval-row is-off" tabindex="-1" aria-label="Clearing evaluation for ' + esc(a.name) + '">' +
         "<td><b>" + agDot(a.id) + esc(a.name) + "</b><small>" + esc(a.id) + "</small></td>" +
         '<td colspan="2"><span class="field-hint" style="margin:0">Evaluation cleared</span></td>' +
       "</tr>";
@@ -14558,7 +14588,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     } else {
       scoreCell = '<span class="field-hint" style="margin:0">Not scored yet</span>';
     }
-    return '<tr class="eval-row' + (hasKpi ? "" : " is-off") + '" data-eval-open="' + esc(a.id) + '" tabindex="' + (hasKpi ? "0" : "-1") + '" aria-label="' + (scored ? "Edit score for " : "Grade ") + esc(a.name) + '">' +
+    return '<tr class="eval-row' + (hasKpi ? "" : " is-off") + '"' + (readOnly ? "" : ' data-eval-open="' + esc(a.id) + '"') +
+      ' tabindex="' + (readOnly || !hasKpi ? "-1" : "0") + '" aria-label="' + (readOnly ? "Evaluation for " : scored ? "Edit score for " : "Grade ") + esc(a.name) + '">' +
       "<td><b>" + agDot(a.id) + esc(a.name) + "</b><small>" + esc(a.id) + "</small></td>" +
       "<td>" + scoreCell + "</td>" +
       '<td><span class="eval-notes-preview">' + (saved.notes ? esc(saved.notes) : '<span class="field-hint" style="margin:0">—</span>') + "</span></td>" +
@@ -14566,6 +14597,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   }
 
   function renderMgrEval(agents){
+    if(!canReviewStaff(currentUser)) return;
+    var readOnly = !isManager(currentUser);
     var evaluations = loadEvaluations(kpiSelectedMonth);
     var tmpl = loadKpiTemplate(kpiSelectedMonth);
     var reviewed = agents.filter(function(a){ return evaluations[a.id] && evaluations[a.id].updatedAt; }).length;
@@ -14576,9 +14609,9 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     setText($("#mgrHubEval"), evalHubText);
     setText($("#mgrHubEvalDash"), evalHubText);   // mirrored on the Dashboard shortcut card
     if($("#mgrEvalTbody")) $("#mgrEvalTbody").innerHTML = agents.length
-      ? agents.map(function(a){ return mgrEvalRowHTML(a, evaluations, tmpl); }).join("")
+      ? agents.map(function(a){ return mgrEvalRowHTML(a, evaluations, tmpl, readOnly); }).join("")
       : '<tr><td colspan="3" class="orders-empty">No agents yet.</td></tr>';
-    renderKpiBuilder();
+    renderKpiBuilder(readOnly);
   }
 
   /* ----- clear one agent's evaluation for the selected month (Manager), so it can be re-graded
@@ -14587,6 +14620,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   var evalClearPending = null;   // { agentId, secondsLeft }
   var evalClearTimer = null;
   function startEvalClear(agentId){
+    if(!isManager(currentUser)) return;
     var evaluations = loadEvaluations(kpiSelectedMonth);
     if(!evaluations[agentId]) return;
     if(evalClearPending) commitEvalClear();
@@ -14691,7 +14725,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(wasOpen) restoreFocus();
   }
   function saveKpiScore(send){
-    if(!kpiScoreAgentId) return;
+    if(!isManager(currentUser) || !kpiScoreAgentId) return;
     var agentId = kpiScoreAgentId;
     var tmpl = loadKpiTemplate(kpiSelectedMonth);
     if(!tmpl.criteria.length){ toast("Apply a KPI before grading agents."); return; }
@@ -15641,7 +15675,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   }
 
   function renderMgrErrors(agents){
-    if(!currentUser || !isManager(currentUser)) return;
+    if(!currentUser || !canReviewStaff(currentUser)) return;
     var all = loadErrors().filter(function(e){ return inScopeId(e.agentId); }).sort(byNewest);
     var thisMonth = monthKey(nowISO());
     var monthCount = all.filter(function(e){ return monthKey(e.createdAt) === thisMonth; }).length;
@@ -15701,7 +15735,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
 
   /* ----- "Log a mistake" modal ----- */
   function openErrModal(){
-    if(!currentUser || !isManager(currentUser)) return;
+    if(!currentUser || !canReviewStaff(currentUser)) return;
     if($("#mgrErrOpenBtn").disabled) return;
     rememberFocus();
     clearErr("mgrErrPhone"); clearErr("mgrErrNote");
@@ -15723,6 +15757,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   $("#errModalBackdrop").addEventListener("click", closeErrModal);
 
   $("#mgrErrLogBtn").addEventListener("click", function(){
+    if(!canReviewStaff(currentUser)) return;
     clearErr("mgrErrPhone"); clearErr("mgrErrNote");
     var ok = true;
     var agentId = $("#mgrErrAgent").value;
@@ -15766,6 +15801,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   var errDeletePending = null;   // { id, secondsLeft }
   var errDeleteTimer = null;
   function startErrDelete(id){
+    if(!canReviewStaff(currentUser)) return;
     var rec = loadErrors().filter(function(x){ return x.id === id; })[0];
     if(!rec){ toast("That entry is no longer available."); renderManager(); return; }
     if(errDeletePending) commitErrDelete();
@@ -15799,11 +15835,13 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     startErrDelete(id);
   }
   function doDeleteError(id){
+    if(!canReviewStaff(currentUser)) return;
     saveErrors(loadErrors().filter(function(x){ return x.id !== id; }));
     renderManager();
     toast("Mistake entry deleted.");
   }
   function toggleErrDeduction(id){
+    if(!canReviewStaff(currentUser)) return;
     var list = loadErrors(), rec = list.filter(function(x){ return x.id === id; })[0];
     if(!rec) return;
     rec.deducted = !rec.deducted;
@@ -15840,7 +15878,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     }
   }
   function submitErrCat(){
-    if(!currentUser || !isManager(currentUser)) return;
+    if(!currentUser || !canReviewStaff(currentUser)) return;
     clearErr("mgrErrCatName");
     var r = addErrCategory($("#mgrErrCatName").value);
     if(!r.ok){
@@ -18090,6 +18128,9 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     $("#acct-phone").value = acc.phone;
     $("#acct-mail").value = acc.email;
     $("#acct-branch").value = acc.branch;
+    $("#acct-role").innerHTML = ["Agent", CONFIG.shiftManagerRole, "Shift Manager"].map(function(role){
+      return '<option value="' + esc(role) + '">' + esc(role) + "</option>";
+    }).join("");
     $("#acct-role").value = acc.role;
     (function(){
       var sel = $("#acct-team"), teams = loadTeams();
@@ -19181,7 +19222,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       var tv = $("#acct-team").value;
       acc.teamId = loadTeams().some(function(t){ return t.id === tv; }) ? tv : "";
     }
-    if(!isSelf && isAdmin(currentUser) && !isAdmin(acc) && (role === SAFE_ROLE || role === CONFIG.shiftManagerRole)) acc.role = role;
+    if(!isSelf && isAdmin(currentUser) && !isAdmin(acc) && (role === SAFE_ROLE || role === CONFIG.shiftManagerRole || role === "Shift Manager")) acc.role = role;
     signed(acc);   // keep the tamper-check fingerprint in step with the change (matters most for role)
     saveAccounts(list);
     audit("Account edited", acc.name + " (" + acc.id + ")" + (teamOf(acc) !== oldTeam ? " · team → " + teamNameOf(teamOf(acc)) : "") + (acc.role !== oldRole ? " · role → " + acc.role : ""));
@@ -21518,17 +21559,18 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
      toIds lists who it went to when it was sent; readBy remembers who has opened it. */
   function ntIsAnn(n){ return n.toId === NT_ALL; }
   function ntInAudience(n){ return ntIsAnn(n) && Array.isArray(n.toIds) && n.toIds.indexOf(currentUser.id) > -1; }
-  function ntCanAnnounce(){ return !!currentUser && isManager(currentUser); }
+  function ntCanAnnounce(){ return !!currentUser && canReviewStaff(currentUser); }
   // a Manager can write to their own team and to the Admin, not to another team's employees (the Admin and agents are unchanged)
   function ntMayAddress(id){
-    if(!currentUser || id === currentUser.id || !isManager(currentUser) || isAdmin(currentUser)) return true;
+    if(!currentUser || id === currentUser.id || !canReviewStaff(currentUser) || isAdmin(currentUser)) return true;
     var a = findAccount(id);
     return !!a && (isAdmin(a) || inScope(a));
   }
   function ntAudience(){   // every agent the signed-in Manager looks after (an Admin: every agent)
     return agentsList().map(function(a){ return a.id; }).filter(function(id){ return id !== currentUser.id; });
   }
-  function ntMine(n){ return n.fromId === currentUser.id || n.toId === currentUser.id || ntInAudience(n); }
+  function ntMine(n){ return isAdmin(currentUser) || isShiftManager(currentUser) || n.fromId === currentUser.id || n.toId === currentUser.id || ntInAudience(n); }
+  function ntCanManage(n){ return !!n && (n.fromId === currentUser.id || isAdmin(currentUser) || isShiftManager(currentUser)); }
   function ntIsNew(n){
     if(n.fromId === currentUser.id) return false;
     if(ntIsAnn(n)) return ntInAudience(n) && !(n.readBy && n.readBy[currentUser.id]);
@@ -21788,10 +21830,10 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
         : fromMe && toMe ? "To myself" : fromMe ? "To " + esc(ntWho(n.toId, n.toName)) : "From " + esc(ntWho(n.fromId, n.fromName));
       var hay = ntNorm([n.text, ntWho(n.fromId, n.fromName), ann ? "announcement all agents team" : ntWho(n.toId, n.toName), fmtDateTime(n.createdAt)].join(" "));
       return '<article class="nt-card' + (ann ? " nt-ann" : fromMe && toMe ? " nt-self" : " nt-xchg") + (fresh[n.id] ? " is-new" : "") + (n.id === ntPopId ? " nt-pop" : "") + '" data-nt-id="' + esc(n.id) + '" data-me="' + (toMe ? 1 : 0) + '" data-ann="' + (ann ? 1 : 0) + '" data-s="' + esc(hay) + '" data-d="' + esc(ntPhoneTokens(n.text)) + '"><div class="nt-meta"><span class="nt-chip">' + chip + "</span>" +
-        (fresh[n.id] ? '<span class="nt-new">New</span>' : "") + '</div><p class="nt-text">' + esc(n.text) + '</p>' + (ann && !fromMe && ntInAudience(n) ? ntVerHTML(n) : "") + (ann && fromMe ? ntTrkBarHTML(n) : "") + '<div class="nt-foot"><small>' +
+        (fresh[n.id] ? '<span class="nt-new">New</span>' : "") + '</div><p class="nt-text">' + esc(n.text) + '</p>' + (ann && !fromMe && ntInAudience(n) ? ntVerHTML(n) : "") +         (ann && (fromMe || isAdmin(currentUser) || isShiftManager(currentUser)) ? ntTrkBarHTML(n) : "") + '<div class="nt-foot"><small>' +
         esc(fmtDateTime(n.createdAt)) + (n.editedAt ? " · edited" : "") + "</small>" +
         '<div class="nt-act"><button type="button" data-nt-cm="' + esc(n.id) + '">Comments' + ((n.comments || []).length ? " (" + n.comments.length + ")" : "") + "</button>" + '<button type="button" class="nt-snz-btn' + (sz ? " nt-snz-on" : "") + '" data-nt-snz="' + esc(n.id) + '" aria-expanded="' + (n.id === ntSnzOpen) + '">' + (sz ? "Snoozed" : "Snooze") + "</button>" +
-        (fromMe ? '<button type="button" data-nt-edit="' + esc(n.id) + '">Edit</button><button type="button" data-nt-del="' + esc(n.id) + '">Delete</button>' : "") + "</div>" +
+        (ntCanManage(n) ? '<button type="button" data-nt-edit="' + esc(n.id) + '">Edit</button><button type="button" data-nt-del="' + esc(n.id) + '">Delete</button>' : "") + "</div>" +
         "</div>" + ntRemindHTML(n, sz) + ntSentRemindHTML(n, fromMe && !toMe) + (n.id === ntSnzOpen ? ntSnzPanelHTML(n, sz) : "") + "</article>";
     }).join("");
     ntPopId = null;
@@ -21867,6 +21909,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   $("#nt-remind-date").min = drpToISO(bizToday());
   drpBuild($("#nt-remind-drp"), { mode: "single", from: "#nt-remind-date", time: "#nt-remind-time", placeholder: "Pick a date", timeNote: "Rings at 9:00\u00A0AM if left blank" });
   function openNoteModal(note){
+    if(note && !ntCanManage(note)) return;
     rememberFocus();
     ntEditId = note ? note.id : null;
     var canAnn = ntCanAnnounce() && (ntAudience().length > 0 || (note && ntIsAnn(note)));   // only a Manager / Admin can write to the whole team
@@ -21931,7 +21974,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       fill(rec, toId); all.unshift(rec); popId = rec.id;
     }
     if(ntEditId){
-      var n = all.filter(function(x){ return x.id === ntEditId && x.fromId === currentUser.id; })[0];
+      var n = all.filter(function(x){ return x.id === ntEditId && ntCanManage(x); })[0];
       if(!n){ closeNoteModal(); renderNotes(); return; }
       ntSnzDrop(n);   // take back the snooze it had set for its old receivers
       var first = ann ? NT_ALL : (ids.indexOf(n.toId) > -1 ? n.toId : ids[0]);
@@ -22019,13 +22062,13 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       ntSnzSave(mm); ntSnzOpen = null; renderNotes(); return;
     }
     if(ed){
-      var n = loadNotes().filter(function(x){ return x.id === ed.getAttribute("data-nt-edit") && x.fromId === currentUser.id; })[0];
+      var n = loadNotes().filter(function(x){ return x.id === ed.getAttribute("data-nt-edit") && ntCanManage(x); })[0];
       if(n) openNoteModal(n);
     } else if(de){
       var id = de.getAttribute("data-nt-del");
       if(ntDelId === id){   // second click = delete (the card is removed in place, nothing else is redrawn)
         ntResetDel();
-        saveNotes(loadNotes().filter(function(x){ return !(x.id === id && x.fromId === currentUser.id); }));
+        saveNotes(loadNotes().filter(function(x){ return !(x.id === id && ntCanManage(x)); }));
         var card = de.closest(".nt-card"); if(card) card.remove();
         toast("Note deleted.");
         ntApplyFilter(); notesStat();
@@ -25524,8 +25567,50 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     return shown;
   }
   function apiSafe(fn){ try{ if(typeof fn === "function") fn(); }catch(e){} }
-  var apiStateKeys = ["up_leaves", "up_leaves_hist", "up_leave_requests", "up_leave_limit", "up_leave_closed", "up_permissions", "up_archive"];
+  var apiStateKeys = ["up_leaves", "up_leaves_hist", "up_leave_requests", "up_leave_limit", "up_leave_closed", "up_permissions", "up_archive",
+    "up_notes", "up_errors", "up_err_categories", "up_err_seq", "up_evaluations", "up_kpi_template"];
+  var reviewStateKeys = ["up_notes", "up_errors", "up_err_categories", "up_err_seq", "up_evaluations", "up_kpi_template"];
   var apiStateQueue = {}, apiStateBusy = {}, apiStateUserKey = "up_api_workforce_user";
+  function reviewStateWritable(key, user){
+    if(!user) return false;
+    if(key === "up_notes") return true;
+    if(["up_errors", "up_err_categories", "up_err_seq"].indexOf(key) >= 0) return isManager(user) || isShiftManager(user);
+    return ["up_evaluations", "up_kpi_template"].indexOf(key) >= 0 && isManager(user);
+  }
+  function emptySharedValue(key){
+    return ["up_notes", "up_errors", "up_err_categories"].indexOf(key) >= 0 ? [] : key === "up_err_seq" ? 0 : {};
+  }
+  function mergeLocalReviewValue(key, serverValue, localValue){
+    if(key === "up_err_seq") return Math.max(Number(serverValue) || 0, Number(localValue) || 0);
+    if(key === "up_err_categories"){
+      var categories = Array.isArray(serverValue) ? serverValue.slice() : [];
+      (Array.isArray(localValue) ? localValue : []).forEach(function(category){ if(categories.indexOf(category) < 0) categories.push(category); });
+      return categories;
+    }
+    if(Array.isArray(serverValue) && Array.isArray(localValue)){
+      var merged = serverValue.slice(), ids = {};
+      merged.forEach(function(row){ if(row && row.id) ids[row.id] = true; });
+      localValue.forEach(function(row){ if(row && row.id && !ids[row.id]){ ids[row.id] = true; merged.push(row); } });
+      return merged;
+    }
+    if(serverValue && localValue && typeof serverValue === "object" && typeof localValue === "object"
+        && !Array.isArray(serverValue) && !Array.isArray(localValue)){
+      var out = {}, keys = {};
+      Object.keys(serverValue).forEach(function(k){ keys[k] = true; });
+      Object.keys(localValue).forEach(function(k){ keys[k] = true; });
+      Object.keys(keys).forEach(function(k){
+        if(!Object.prototype.hasOwnProperty.call(serverValue, k)) out[k] = localValue[k];
+        else if(Object.prototype.hasOwnProperty.call(localValue, k)) out[k] = mergeLocalReviewValue("", serverValue[k], localValue[k]);
+        else out[k] = serverValue[k];
+      });
+      return out;
+    }
+    return serverValue;
+  }
+  function parseSharedValue(raw){
+    if(raw === null) return null;
+    try{ return JSON.parse(raw); }catch(e){ return null; }
+  }
 
   function legacyWorkforceDefaults(){
     var rows = Array.isArray(API.legacyLeaves) ? API.legacyLeaves : [], approved = rows.filter(function(row){ return row.status === "approved"; });
@@ -25561,10 +25646,33 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(!API.enabled || !API.user) return false;
     var previousUser = store.get(apiStateUserKey), switched = previousUser && previousUser !== API.user.id, changed = false;
     var legacyDefaults = legacyWorkforceDefaults();
+    var pendingReviewSaves = [];
     sharedStateHydrating = true;
     try{
-      if(switched) apiStateKeys.forEach(function(k){ store.remove(k); });
+      if(switched) apiStateKeys.filter(function(k){ return reviewStateKeys.indexOf(k) < 0; }).forEach(function(k){ store.remove(k); });
       apiStateKeys.forEach(function(k){
+        if(reviewStateKeys.indexOf(k) >= 0){
+          var local = parseSharedValue(store.get(k)), canWrite = reviewStateWritable(k, API.user);
+          if(Object.prototype.hasOwnProperty.call(API.sharedState || {}, k)){
+            var serverValue = API.sharedState[k], value = serverValue;
+            if(canWrite && local !== null){
+              value = mergeLocalReviewValue(k, serverValue, local);
+              if(JSON.stringify(value) !== JSON.stringify(serverValue)){
+                pendingReviewSaves.push({ key:k, value:value, base:serverValue });
+              }
+            }
+            var reviewRaw = JSON.stringify(value);
+            if(store.get(k) !== reviewRaw){ store.set(k, reviewRaw); changed = true; }
+          }else if(local !== null){
+            if(canWrite) pendingReviewSaves.push({ key:k, value:local, base:emptySharedValue(k) });
+            else if(switched && (k === "up_evaluations" || k === "up_kpi_template")){
+              store.remove(k); changed = true;
+            }
+          }else if(switched){
+            store.remove(k); changed = true;
+          }
+          return;
+        }
         if(Object.prototype.hasOwnProperty.call(API.sharedState || {}, k)){
           var value = JSON.stringify(API.sharedState[k]);
           if(store.get(k) !== value){ store.set(k, value); changed = true; }
@@ -25578,8 +25686,9 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       store.set(apiStateUserKey, API.user.id);
     }finally{ sharedStateHydrating = false; }
 
+    pendingReviewSaves.forEach(function(item){ queueSharedStateSave(item.key, JSON.stringify(item.value), item.base); });
     if((!previousUser || switched) && isManager(API.user)){
-      apiStateKeys.forEach(function(k){
+      apiStateKeys.filter(function(k){ return reviewStateKeys.indexOf(k) < 0; }).forEach(function(k){
         if(!Object.prototype.hasOwnProperty.call(API.sharedState || {}, k)){
           var raw = store.get(k);
           if(raw !== null) queueSharedStateSave(k, raw);
@@ -25589,24 +25698,28 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     return changed;
   }
 
-  function queueSharedStateSave(key, raw){
+  function queueSharedStateSave(key, raw, base){
     if(!API.enabled || !API.user || apiStateKeys.indexOf(key) < 0) return;
     var value;
     try{ value = JSON.parse(raw); }
     catch(e){ toast("A shared workforce update could not be saved because its data is invalid."); return; }
-    apiStateQueue[key] = value;
+    apiStateQueue[key] = {
+      value:value,
+      base:base === undefined ? (Object.prototype.hasOwnProperty.call(API.sharedState || {}, key) ? API.sharedState[key] : emptySharedValue(key)) : base
+    };
     if(apiStateBusy[key]) return;
     apiStateBusy[key] = true;
     function sendNext(){
       if(!Object.prototype.hasOwnProperty.call(apiStateQueue, key)){ apiStateBusy[key] = false; return; }
-      var next = apiStateQueue[key];
+      var queued = apiStateQueue[key], next = queued.value;
       delete apiStateQueue[key];
-      API.request("PUT", "/api/workforce/state/" + encodeURIComponent(key), { value: next }, { noAuthRedirect: true })
+      API.request("PUT", "/api/workforce/state/" + encodeURIComponent(key), { value: next, base: queued.base }, { noAuthRedirect: true })
         .then(function(result){
           API.sharedState[key] = result.value;
           sharedStateHydrating = true;
           try{ store.set(key, JSON.stringify(result.value)); }
           finally{ sharedStateHydrating = false; }
+          if(Object.prototype.hasOwnProperty.call(apiStateQueue, key)) apiStateQueue[key].base = result.value;
           sendNext();
         }, function(error){
           apiStateBusy[key] = false;

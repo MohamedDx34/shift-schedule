@@ -12,11 +12,19 @@ function currentMonth(timeZone) {
 
 const newOrderId = () => 'o' + Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
 
+function effectiveRole(row) {
+  if (!row) return null;
+  if (row.role_override === 'Shift Manager' || row.role === 'Shift Manager') return 'Shift Manager';
+  const primaryAdminId = row.primary_admin_id || row.primaryAdminId || process.env.PRIMARY_ADMIN_ID || 'EMP-7023';
+  if (row.role === 'Admin' && row.id !== String(primaryAdminId).toUpperCase()) return 'Manager';
+  return row.role;
+}
+
 /** The user shape the front-end expects (never includes the password hash). */
 function publicUser(row) {
   return {
     id: row.id, name: row.name, mobile: row.mobile, email: row.email,
-    role: row.role, branch: row.branch, joined: row.joined,
+    role: effectiveRole(row), branch: row.branch, joined: row.joined,
     teamId: row.team_id == null ? null : row.team_id,
   };
 }
@@ -24,8 +32,12 @@ function publicUser(row) {
 /** Should the session cookie (and HSTS) be Secure for THIS request? */
 const isSecureRequest = (cfg, req) => (cfg.cookieSecure === 'auto' ? !!req.secure : !!cfg.cookieSecure);
 
-const isManager = (u) => !!u && (u.role === 'Manager' || u.role === 'Admin');
-const isAdmin = (u) => !!u && u.role === 'Admin';
+const isManager = (u) => ['Manager', 'Admin'].includes(effectiveRole(u));
+const isAdmin = (u) => effectiveRole(u) === 'Admin';
+const isShiftManager = (u) => effectiveRole(u) === 'Shift Manager';
 const sameTeam = (a, b) => (a.team_id == null ? null : a.team_id) === (b.team_id == null ? null : b.team_id);
 
-module.exports = { isSecureRequest, nowISO, currentMonth, newOrderId, publicUser, isManager, isAdmin, sameTeam };
+module.exports = {
+  isSecureRequest, nowISO, currentMonth, newOrderId, effectiveRole, publicUser,
+  isManager, isAdmin, isShiftManager, sameTeam,
+};

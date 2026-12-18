@@ -21,6 +21,7 @@ async function createUser(db, cfg, u, { skipPasswordPolicy = false } = {}) {
   if (!V.RE_MOBILE.test(mobile)) throw new Error(V.MSG.ePhone);
   if (!V.RE_MAIL.test(email)) throw new Error(V.MSG.eMail);
   if (!V.ROLES.includes(u.role)) throw new Error(`Role must be one of ${V.ROLES.join(', ')}.`);
+  if (u.role === 'Admin' && id !== cfg.primaryAdminId) throw new Error(`Only ${cfg.primaryAdminId} can have the Admin role.`);
   if (typeof u.password !== 'string' || (!skipPasswordPolicy && u.password.length < 8)) throw new Error(V.MSG.ePassShort);
   if (u.password.length > S.MAX_PASSWORD) throw new Error(V.MSG.ePassLong);
   if (await Q.get(db, 'SELECT 1 FROM users WHERE id = ?', id)) throw new Error(V.MSG.eIdTaken);
@@ -28,9 +29,11 @@ async function createUser(db, cfg, u, { skipPasswordPolicy = false } = {}) {
 
   const now = nowISO();
   const hash = await S.hashPassword(u.password);
-  await Q.run(db, `INSERT INTO users (id, name, mobile, email, role, branch, joined, team_id, password_hash, active, created_at, updated_at)
-              VALUES (?,?,?,?,?,?,?,?,?,TRUE,?,?)`,
-    id, name, mobile, email, u.role, u.branch || 'Not assigned yet', u.joined || currentMonth(cfg.timeZone), u.teamId ?? null, hash, now, now);
+  const storedRole = u.role === 'Shift Manager' ? 'Manager' : u.role;
+  const roleOverride = u.role === 'Shift Manager' ? 'Shift Manager' : null;
+  await Q.run(db, `INSERT INTO users (id, name, mobile, email, role, role_override, branch, joined, team_id, password_hash, active, created_at, updated_at)
+              VALUES (?,?,?,?,?,?,?,?,?,?,TRUE,?,?)`,
+    id, name, mobile, email, storedRole, roleOverride, u.branch || 'Not assigned yet', u.joined || currentMonth(cfg.timeZone), u.teamId ?? null, hash, now, now);
   return id;
 }
 

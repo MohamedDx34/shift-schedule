@@ -42,8 +42,10 @@ module.exports = function accountRoutes({ db, cfg }) {
     const b = req.body ?? {};
 
     const role = b.role === undefined ? 'Agent' : b.role;
-    if (role !== 'Agent' && role !== 'Manager') throw E.validation({ role: 'Choose Agent or Manager.' });
-    if (role === 'Manager' && !isAdmin(req.user)) throw E.forbidden('Only an Admin can approve someone as a Manager.');
+    if (!['Agent', 'Manager', 'Shift Manager'].includes(role)) throw E.validation({ role: 'Choose Agent, Manager, or Shift Manager.' });
+    if (role !== 'Agent' && !isAdmin(req.user)) throw E.forbidden('Only an Admin can assign a management role.');
+    const storedRole = role === 'Shift Manager' ? 'Manager' : role;
+    const roleOverride = role === 'Shift Manager' ? 'Shift Manager' : null;
 
     // A Manager approves into the team the person asked for; only the Admin can place them elsewhere.
     let teamId = q.team_id ?? null;
@@ -63,16 +65,16 @@ module.exports = function accountRoutes({ db, cfg }) {
     try {
       if (db.kind === 'postgres') {
         await db.transaction(async (tx) => {
-          await tx.run(`INSERT INTO users (id, name, mobile, email, role, branch, joined, team_id, password_hash, active, created_at, updated_at)
-                        VALUES (?,?,?,?,?,?,?,?,?,true,?,?)`,
-            q.emp_id, q.name, q.mobile, q.email, role, 'Not assigned yet', currentMonth(cfg.timeZone), teamId, q.password_hash, now, now);
+          await tx.run(`INSERT INTO users (id, name, mobile, email, role, role_override, branch, joined, team_id, password_hash, active, created_at, updated_at)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,true,?,?)`,
+            q.emp_id, q.name, q.mobile, q.email, storedRole, roleOverride, 'Not assigned yet', currentMonth(cfg.timeZone), teamId, q.password_hash, now, now);
           await tx.run("UPDATE account_requests SET status = 'approved', decided_by = ?, decided_at = ?, team_id = ? WHERE id = ?",
             req.user.id, now, teamId, q.id);
         });
       } else db.transaction(() => {
-      db.prepare(`INSERT INTO users (id, name, mobile, email, role, branch, joined, team_id, password_hash, active, created_at, updated_at)
-                  VALUES (?,?,?,?,?,?,?,?,?,1,?,?)`)
-        .run(q.emp_id, q.name, q.mobile, q.email, role, 'Not assigned yet', currentMonth(cfg.timeZone), teamId, q.password_hash, now, now);
+      db.prepare(`INSERT INTO users (id, name, mobile, email, role, role_override, branch, joined, team_id, password_hash, active, created_at, updated_at)
+                  VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)`)
+        .run(q.emp_id, q.name, q.mobile, q.email, storedRole, roleOverride, 'Not assigned yet', currentMonth(cfg.timeZone), teamId, q.password_hash, now, now);
       db.prepare("UPDATE account_requests SET status = 'approved', decided_by = ?, decided_at = ?, team_id = ? WHERE id = ?")
         .run(req.user.id, now, teamId, q.id);
       })();
@@ -81,7 +83,8 @@ module.exports = function accountRoutes({ db, cfg }) {
       throw error;
     }
     await audit(db, req, 'Account approved', `${q.name} (${q.emp_id}) as ${role}`);
-    res.json({ ok: true, user: publicUser(await Q.get(db, 'SELECT * FROM users WHERE id = ?', q.emp_id)) });
+    const approved = await Q.get(db, 'SELECT * FROM users WHERE id = ?', q.emp_id);
+    res.json({ ok: true, user: publicUser({ ...approved, primary_admin_id: cfg.primaryAdminId }) });
   });
 
   r.post('/requests/:id/reject', async (req, res) => {

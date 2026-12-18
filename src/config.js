@@ -35,6 +35,7 @@ function buildConfig(overrides = {}) {
     databasePath: env.DATABASE_PATH || path.join(ROOT, 'data', 'starbase.db'),
     databaseUrl: env.DATABASE_URL || '',
     requirePostgres: flag(env.REQUIRE_POSTGRES, false),
+    primaryAdminId: String(env.PRIMARY_ADMIN_ID || (flag(env.DEMO_MODE, false) && !isProd ? 'EMP-9000' : 'EMP-7023')).trim().toUpperCase(),
     publicDir: path.join(ROOT, 'public'),
 
     // Demo accounts (EMP-2481 / 1001 / 9000 ... password demo123). Never in production.

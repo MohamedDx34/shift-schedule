@@ -133,6 +133,7 @@ describe('sign-up requests and approval', () => {
     assert.equal((await signup('EMP-4444', 'Mona Manager', 'mona@example.com', teamA)).status, 201);
     assert.equal((await signup('EMP-5555', 'Beta Newbie', 'beta@example.com', teamB)).status, 201);
     assert.equal((await signup('EMP-6666', 'Alpha Newbie', 'newbie@example.com', teamA)).status, 201);
+    assert.equal((await signup('EMP-8888', 'Youssef Shift', 'shift@example.com', teamB)).status, 201);
     assert.equal((await signup('EMP-1111', 'Someone Else', 'else@example.com', teamA)).data.error.fields.id, 'This employee ID is already registered.');
     assert.equal((await signup('EMP-7777', 'Someone Else', 'AHMED@example.com', teamA)).data.error.fields.email, 'This email is already registered.');
     assert.ok((await signup('EMP-7777', 'Someone Else', 'x@example.com', 99999)).data.error.fields.teamId, 'a team that does not exist');
@@ -148,17 +149,21 @@ describe('sign-up requests and approval', () => {
   it('the Admin sees every request, in the shape the screen reads', async () => {
     const r = await admin.get('/api/accounts/requests?status=all');
     assert.equal(r.status, 200);
-    assert.equal(r.data.items.length, 6);
+    assert.equal(r.data.items.length, 7);
     const one = r.data.items.find((x) => x.empId === 'EMP-1111');
     assert.deepEqual(Object.keys(one).sort(), ['createdAt', 'decidedAt', 'decidedBy', 'email', 'empId', 'id', 'mobile', 'name', 'status', 'teamId']);
     assert.equal(one.name, 'Ahmed Agent'); assert.equal(one.status, 'pending'); assert.equal(one.teamId, teamA);
     Object.assign(people, Object.fromEntries(r.data.items.map((x) => [x.empId, x.id])));
   });
 
-  it('approving makes a real account; a Manager role is the Admin\'s to give', async () => {
+  it('approving assigns Agent, Manager, or Shift Manager according to Admin authority', async () => {
     for (const id of ['EMP-1111', 'EMP-2222', 'EMP-3333']) assert.equal((await admin.post(`/api/accounts/requests/${people[id]}/approve`, { role: 'Agent', teamId: id === 'EMP-3333' ? teamB : teamA })).status, 200);
     const m = await admin.post(`/api/accounts/requests/${people['EMP-4444']}/approve`, { role: 'Manager', teamId: teamA });
     assert.equal(m.data.user.role, 'Manager'); assert.equal(m.data.user.teamId, teamA);
+    const sm = await admin.post(`/api/accounts/requests/${people['EMP-8888']}/approve`, { role: 'Shift Manager', teamId: teamB });
+    assert.equal(sm.data.user.role, 'Shift Manager'); assert.equal(sm.data.user.teamId, teamB);
+    assert.deepEqual(srv.db.prepare('SELECT role, role_override FROM users WHERE id = ?').get('EMP-8888'),
+      { role: 'Manager', role_override: 'Shift Manager' });
     assert.equal((await admin.post(`/api/accounts/requests/${people['EMP-1111']}/approve`, {})).status, 409, 'cannot be approved twice');
   });
 
@@ -363,7 +368,7 @@ describe('managing accounts', () => {
   it('a Manager lists only their own team', async () => {
     const ids = (await mona.get('/api/users')).data.items.map((u) => u.id).sort();
     assert.deepEqual(ids, ['EMP-1111', 'EMP-2222', 'EMP-4444', 'EMP-6666']);
-    assert.equal((await admin.get('/api/users')).data.items.length, 6, 'the Admin sees everyone');
+    assert.equal((await admin.get('/api/users')).data.items.length, 7, 'the Admin sees everyone');
   });
 
   it('an Agent gets a directory of names only', async () => {
@@ -392,7 +397,7 @@ describe('managing accounts', () => {
     assert.equal((await mona.patch('/api/users/EMP-1111', { name: 'Ahmed Hassan' })).status, 403, 'demoted: no longer a Manager');
     assert.equal((await admin.patch('/api/users/EMP-4444', { role: 'Manager' })).status, 200);
     assert.equal((await admin.patch('/api/users/EMP-9000', { role: 'Agent' })).status, 403, 'the Admin keeps the Admin role');
-    assert.equal((await admin.patch('/api/users/EMP-1111', { role: 'Admin' })).data.error.fields.role, 'Choose Agent or Manager.');
+    assert.equal((await admin.patch('/api/users/EMP-1111', { role: 'Admin' })).data.error.fields.role, 'Choose Agent, Manager, or Shift Manager.');
   });
 
   it('moving someone to another team moves their orders with them', async () => {

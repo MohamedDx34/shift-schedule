@@ -1,7 +1,7 @@
 'use strict';
 const { ApiError, E } = require('./errors');
 const { hashToken } = require('./security');
-const { isManager, isAdmin, isSecureRequest } = require('./util');
+const { effectiveRole, isManager, isAdmin, isSecureRequest } = require('./util');
 const Q = require('./query');
 
 /* ---------- response headers ---------- */
@@ -66,7 +66,8 @@ function readCookie(req, name) {
 function loadSession(db, cfg) {
   const find = `
     SELECT s.id AS sid, s.last_seen_at AS seen,
-           u.id, u.name, u.mobile, u.email, u.role, u.branch, u.joined, u.team_id
+           u.id, u.name, u.mobile, u.email, u.role, u.role_override, u.branch, u.joined, u.team_id,
+           ? AS primary_admin_id
       FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.id = ? AND s.expires_at > ? AND u.active = TRUE`;
   return async (req, res, next) => {
@@ -74,9 +75,10 @@ function loadSession(db, cfg) {
     const token = readCookie(req, cfg.cookieName);
     if (token && token.length < 200) {
       const now = Date.now();
-      const row = await Q.get(db, find, hashToken(token), now);
+      const row = await Q.get(db, find, cfg.primaryAdminId, hashToken(token), now);
       if (row) {
         const { sid, seen, ...user } = row;
+        user.role = effectiveRole(user);
         req.user = user; req.sessionId = sid;
         if (now - seen > 5 * 60_000) await Q.run(db, 'UPDATE sessions SET last_seen_at = ? WHERE id = ?', now, sid);
       }

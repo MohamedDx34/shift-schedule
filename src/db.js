@@ -120,6 +120,18 @@ const MIGRATIONS = [
   );
   CREATE INDEX idx_audit_at ON audit_log(at);
   `,
+  /* 2: restricted shift-manager role and shared review records */
+  `
+  ALTER TABLE users ADD COLUMN role_override TEXT
+    CHECK (role_override IS NULL OR role_override = 'Shift Manager');
+
+  UPDATE users SET role = 'Manager', role_override = NULL
+   WHERE role = 'Admin' AND id <> 'EMP-7023';
+  UPDATE users SET role = 'Admin', role_override = NULL
+   WHERE id = 'EMP-7023';
+  UPDATE users SET role = 'Manager', role_override = 'Shift Manager'
+   WHERE id IN ('EMP-7015', 'EMP-7034');
+  `,
 ];
 
 async function openDb(file, connectionString, requirePostgres = false) {

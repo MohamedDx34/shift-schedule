@@ -11,7 +11,7 @@ const Q = require('../query');
 module.exports = function authRoutes({ db, cfg }) {
   const r = express.Router();
 
-  const userById = (id) => Q.get(db, 'SELECT * FROM users WHERE id = ?', id);
+  const userById = (id) => Q.get(db, 'SELECT *, ? AS primary_admin_id FROM users WHERE id = ?', cfg.primaryAdminId, id);
   const latestRequest = (id) => Q.get(db, 'SELECT * FROM account_requests WHERE emp_id = ? ORDER BY id DESC LIMIT 1', id);
   const pendingByEmp = (id) => Q.get(db, "SELECT 1 FROM account_requests WHERE emp_id = ? AND status = 'pending'", id);
   const teamById = (id) => Q.get(db, 'SELECT id FROM teams WHERE id = ?', id);

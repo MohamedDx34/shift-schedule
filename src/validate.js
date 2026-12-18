@@ -7,7 +7,7 @@ const RE_MOBILE = /^01\d{9}$/;                    // Egyptian mobile, 11 digits
 const RE_ORDER_PHONE = /^(\+|00)?\d{8,15}$/;      // customers can be in any country
 const RE_ORDER_ID = /^[A-Za-z0-9_-]{1,64}$/;      // ids are made by the browser (uid()) or by the server
 
-const ROLES = ['Agent', 'Manager', 'Admin'];
+const ROLES = ['Agent', 'Manager', 'Shift Manager', 'Admin'];
 const PAYMENTS = ['cash', 'insurance'];
 const STATUSES = ['pending', 'waiting', 'processing', 'ready', 'pickedup', 'ontheway', 'completed', 'holded', 'closed'];
 const COMPLETED_STATUSES = ['completed'];

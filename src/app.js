@@ -32,7 +32,7 @@ async function createApp(overrides = {}) {
   const api = express.Router();
   api.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   api.use(mw.csrfGuard(cfg));
-  api.use(express.json({ limit: '100kb' }));
+  api.use(express.json({ limit: '2mb' }));
   api.use(mw.loadSession(db, cfg));
 
   // The front-end calls this first: it only switches on "API mode" when it gets { ok: true }.

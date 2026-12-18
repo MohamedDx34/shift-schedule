@@ -2,7 +2,7 @@
 const express = require('express');
 const { E } = require('../errors');
 const { requireAuth } = require('../middleware');
-const { isAdmin, isManager } = require('../util');
+const { isAdmin, isManager, isShiftManager } = require('../util');
 const Q = require('../query');
 
 const STATE_KEYS = new Set([
@@ -13,7 +13,15 @@ const STATE_KEYS = new Set([
   'up_leave_closed',
   'up_permissions',
   'up_archive',
+  'up_notes',
+  'up_errors',
+  'up_err_categories',
+  'up_err_seq',
+  'up_evaluations',
+  'up_kpi_template',
 ]);
+const REVIEW_KEYS = new Set(['up_notes', 'up_errors', 'up_err_categories', 'up_err_seq', 'up_evaluations', 'up_kpi_template']);
+const ERROR_KEYS = new Set(['up_errors', 'up_err_categories', 'up_err_seq']);
 const DB_PREFIX = 'shared:';
 const SHIFT_KEYS = new Set(['am', 'mid', 'eve', 'night']);
 const STATUS_KEYS = new Set(['pending', 'approved', 'rejected']);
@@ -33,12 +41,28 @@ function parseValue(value, fallback) {
 }
 
 function validateState(key, value) {
-  const expectedArray = key === 'up_leave_requests' || key === 'up_permissions';
+  const expectedArray = ['up_leave_requests', 'up_permissions', 'up_notes', 'up_errors', 'up_err_categories'].includes(key);
+  const expectedNumber = key === 'up_err_seq';
   if (expectedArray ? !Array.isArray(value) : !isRecord(value)) {
+    if (expectedNumber && Number.isSafeInteger(value) && value >= 0) return value;
     throw E.validation({ value: 'The shared workforce data has an invalid shape.' });
   }
-  if (JSON.stringify(value).length > 90_000) {
+  if (expectedNumber && (!Number.isSafeInteger(value) || value < 0)) {
+    throw E.validation({ value: 'The shared workforce data has an invalid shape.' });
+  }
+  if (JSON.stringify(value).length > (REVIEW_KEYS.has(key) ? 1_500_000 : 90_000)) {
     throw E.badRequest('The shared workforce data is too large.');
+  }
+  if (key === 'up_notes' && value.some((row) => !row || typeof row.id !== 'string'
+      || typeof row.fromId !== 'string' || typeof row.toId !== 'string' || typeof row.text !== 'string' || row.text.length > 4000)) {
+    throw E.validation({ value: 'A shared note has an invalid shape.' });
+  }
+  if (key === 'up_errors' && value.some((row) => !row || typeof row.id !== 'string'
+      || typeof row.agentId !== 'string' || typeof row.note !== 'string')) {
+    throw E.validation({ value: 'A mistake record has an invalid shape.' });
+  }
+  if (key === 'up_err_categories' && value.some((category) => typeof category !== 'string' || !category.trim() || category.length > 30)) {
+    throw E.validation({ value: 'A mistake category has an invalid shape.' });
   }
   return value;
 }
@@ -88,7 +112,31 @@ function filterCalendar(value, ids) {
   };
 }
 
-function filterState(key, value, scope) {
+function filterState(key, value, scope, user) {
+  if (key === 'up_notes') {
+    const rows = Array.isArray(value) ? value : [];
+    if (isAdmin(user) || isShiftManager(user)) return rows;
+    return rows.filter((row) => row && (row.fromId === user.id || row.toId === user.id
+      || (row.toId === '*all*' && Array.isArray(row.toIds) && row.toIds.includes(user.id))));
+  }
+  if (key === 'up_errors') {
+    return Array.isArray(value) ? value.filter((row) => row && scope.agentIds.has(String(row.agentId))) : [];
+  }
+  if (key === 'up_err_categories') return isManager(user) || isShiftManager(user) ? value : [];
+  if (key === 'up_err_seq') return isManager(user) || isShiftManager(user) ? value : 0;
+  if (key === 'up_evaluations') {
+    if (!isRecord(value)) return {};
+    const result = {};
+    for (const [month, evaluations] of Object.entries(value)) {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !isRecord(evaluations)) continue;
+      const visible = Object.fromEntries(Object.entries(evaluations).filter(([id, record]) => {
+        if (!scope.agentIds.has(id) || !isRecord(record)) return false;
+        return user.role !== 'Agent' || (id === user.id && isRecord(record.sent));
+      }));
+      if (Object.keys(visible).length) result[month] = visible;
+    }
+    return result;
+  }
   if (key === 'up_leaves') return filterCalendar(value, scope.agentIds);
   if (key === 'up_leaves_hist') {
     if (!isRecord(value)) return {};
@@ -120,6 +168,147 @@ function filterState(key, value, scope) {
     }));
   }
   return value;
+}
+
+function sameValue(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function isIdArray(value) {
+  return Array.isArray(value) && value.every((row) => row && typeof row === 'object'
+    && !Array.isArray(row) && typeof row.id === 'string');
+}
+
+function mergeThreeWay(base, incoming, current) {
+  if (sameValue(incoming, base)) return current;
+  if (sameValue(current, base)) return incoming;
+  if (isIdArray(base) && isIdArray(incoming) && isIdArray(current)) {
+    const baseById = new Map(base.map((row) => [row.id, row]));
+    const nextById = new Map(incoming.map((row) => [row.id, row]));
+    const currentById = new Map(current.map((row) => [row.id, row]));
+    for (const [id, oldRow] of baseById) {
+      const nextRow = nextById.get(id);
+      const currentRow = currentById.get(id);
+      if (!nextRow) {
+        if (currentRow && sameValue(currentRow, oldRow)) currentById.delete(id);
+      } else if (currentRow) {
+        currentById.set(id, mergeThreeWay(oldRow, nextRow, currentRow));
+      }
+    }
+    for (const [id, nextRow] of nextById) {
+      if (!baseById.has(id) && !currentById.has(id)) currentById.set(id, nextRow);
+    }
+    return [...currentById.values()];
+  }
+  if (isRecord(base) && isRecord(incoming) && isRecord(current)) {
+    const result = { ...current };
+    const keys = new Set([...Object.keys(base), ...Object.keys(incoming)]);
+    for (const key of keys) {
+      const inBase = Object.prototype.hasOwnProperty.call(base, key);
+      const inNext = Object.prototype.hasOwnProperty.call(incoming, key);
+      const inCurrent = Object.prototype.hasOwnProperty.call(current, key);
+      if (!inNext) {
+        if (inBase && inCurrent && sameValue(current[key], base[key])) delete result[key];
+      } else if (!inBase) {
+        if (!inCurrent) result[key] = incoming[key];
+        else result[key] = mergeThreeWay(undefined, incoming[key], current[key]);
+      } else if (inCurrent) {
+        result[key] = mergeThreeWay(base[key], incoming[key], current[key]);
+      }
+    }
+    return result;
+  }
+  return current;
+}
+
+function noteIsVisible(row, user) {
+  return row.fromId === user.id || row.toId === user.id
+    || (row.toId === '*all*' && Array.isArray(row.toIds) && row.toIds.includes(user.id));
+}
+
+function noteCanAddress(row, scope, user) {
+  if (row.toId === '*all*') {
+    return (isManager(user) || isShiftManager(user))
+      && Array.isArray(row.toIds) && row.toIds.length > 0
+      && row.toIds.every((id) => scope.agentIds.has(String(id)));
+  }
+  if (row.toId === user.id || user.role === 'Agent') return true;
+  return isAdmin(user) || isShiftManager(user)
+    ? scope.ids.has(String(row.toId))
+    : scope.agentIds.has(String(row.toId)) || row.toId === user.primary_admin_id;
+}
+
+function mergeNotes(current, base, incoming, scope, user) {
+  const result = new Map((Array.isArray(current) ? current : []).map((row) => [row.id, row]));
+  const baseById = new Map((Array.isArray(base) ? base : []).map((row) => [row.id, row]));
+  const nextById = new Map((Array.isArray(incoming) ? incoming : []).map((row) => [row.id, row]));
+
+  for (const [id, oldRow] of baseById) {
+    const stored = result.get(id);
+    if (!stored) continue;
+    const next = nextById.get(id);
+    if (!next) {
+      if ((isAdmin(user) || isShiftManager(user) || oldRow.fromId === user.id) && sameValue(stored, oldRow)) result.delete(id);
+      continue;
+    }
+    if (isAdmin(user) || isShiftManager(user) || stored.fromId === user.id) {
+      result.set(id, mergeThreeWay(oldRow, next, stored));
+      continue;
+    }
+    if (!noteIsVisible(stored, user)) throw E.forbidden('You cannot update this note.');
+    const updated = { ...stored };
+    if (oldRow.read !== next.read && stored.read === oldRow.read && stored.toId === user.id) updated.read = next.read;
+    for (const field of ['readBy', 'verifiedBy']) {
+      const oldMap = isRecord(oldRow[field]) ? oldRow[field] : {};
+      const nextMap = isRecord(next[field]) ? next[field] : {};
+      const storedMap = isRecord(stored[field]) ? stored[field] : {};
+      if (JSON.stringify(oldMap[user.id]) !== JSON.stringify(nextMap[user.id])
+          && JSON.stringify(storedMap[user.id]) === JSON.stringify(oldMap[user.id])) {
+        updated[field] = { ...storedMap };
+        if (Object.prototype.hasOwnProperty.call(nextMap, user.id)) updated[field][user.id] = nextMap[user.id];
+        else delete updated[field][user.id];
+      }
+    }
+    result.set(id, updated);
+  }
+
+  for (const [id, row] of nextById) {
+    if (baseById.has(id)) continue;
+    if (result.has(id)) continue;
+    if (row.fromId !== user.id || !noteCanAddress(row, scope, user)) {
+      throw E.forbidden('You can only add notes from your account to permitted recipients.');
+    }
+    result.set(id, row);
+  }
+  return [...result.values()];
+}
+
+function filterScopedEvaluations(value, agentIds) {
+  const result = {};
+  if (!isRecord(value)) return result;
+  for (const [month, records] of Object.entries(value)) {
+    if (!isRecord(records)) continue;
+    const scoped = Object.fromEntries(Object.entries(records).filter(([id]) => agentIds.has(id)));
+    if (Object.keys(scoped).length) result[month] = scoped;
+  }
+  return result;
+}
+
+function mergeReviewState(key, current, base, incoming, scope, user) {
+  if (key === 'up_notes') return mergeNotes(current, base, incoming, scope, user);
+  if (key === 'up_err_seq') return Math.max(Number(current) || 0, Number(incoming) || 0);
+  if (key === 'up_errors') {
+    return mergeThreeWay(
+      (Array.isArray(base) ? base : []).filter((row) => scope.agentIds.has(String(row.agentId))),
+      (Array.isArray(incoming) ? incoming : []).filter((row) => scope.agentIds.has(String(row.agentId))),
+      current,
+    );
+  }
+  if (key === 'up_evaluations') {
+    return mergeThreeWay(filterScopedEvaluations(base, scope.agentIds),
+      filterScopedEvaluations(incoming, scope.agentIds), current);
+  }
+  return mergeThreeWay(base, incoming, current);
 }
 
 function ownerId(row) {
@@ -307,7 +496,7 @@ function mergeScopedObject(key, current, incoming, scope, user) {
 }
 
 async function getScope(db, user) {
-  if (isAdmin(user)) {
+  if (isAdmin(user) || isShiftManager(user)) {
     const users = await Q.all(db, 'SELECT id FROM users');
     const agents = await Q.all(db, "SELECT id FROM users WHERE role = 'Agent'");
     const teams = await Q.all(db, 'SELECT id FROM teams');
@@ -396,7 +585,7 @@ module.exports = function workforceRoutes({ db }) {
     const state = {};
     for (const key of STATE_KEYS) {
       const row = await Q.get(db, 'SELECT value FROM settings WHERE key = ?', DB_PREFIX + key);
-      if (row) state[key] = filterState(key, parseValue(row.value, null), scope);
+      if (row) state[key] = filterState(key, parseValue(row.value, null), scope, req.user);
     }
     res.json({ state, legacyLeaves: await readLegacyLeaves(db, scope) });
   });
@@ -405,8 +594,13 @@ module.exports = function workforceRoutes({ db }) {
     const { key } = req.params;
     if (!STATE_KEYS.has(key)) throw E.notFound('That shared workforce setting does not exist.');
     const value = validateState(key, req.body && req.body.value);
+    if (REVIEW_KEYS.has(key)) {
+      const allowed = key === 'up_notes' || (ERROR_KEYS.has(key) && (isManager(req.user) || isShiftManager(req.user)))
+        || (['up_evaluations', 'up_kpi_template'].includes(key) && isManager(req.user));
+      if (!allowed) throw E.forbidden('You do not have permission to update this shared record.');
+    }
     const managerOnly = !['up_leave_requests', 'up_permissions'].includes(key);
-    if (managerOnly && !isManager(req.user)) throw E.forbidden('Only a Manager or Admin can update workforce settings.');
+    if (!REVIEW_KEYS.has(key) && managerOnly && !isManager(req.user)) throw E.forbidden('Only a Manager or Admin can update workforce settings.');
     const scope = await getScope(db, req.user);
     const dbKey = DB_PREFIX + key;
     const now = new Date().toISOString();
@@ -426,11 +620,16 @@ module.exports = function workforceRoutes({ db }) {
           else if (key === 'up_leaves') current = legacyCalendar(legacy, value.month);
           else if (key === 'up_leaves_hist') current = legacyCalendarHistory(legacy);
         }
-        const next = ['up_leave_requests', 'up_permissions'].includes(key)
-          ? mergeRows(key, current, value, scope, req.user)
-          : mergeScopedObject(key, current, value, scope, req.user);
+        const base = REVIEW_KEYS.has(key)
+          ? (req.body && Object.prototype.hasOwnProperty.call(req.body, 'base') ? validateState(key, req.body.base) : current ?? (Array.isArray(value) ? [] : {}))
+          : null;
+        const next = REVIEW_KEYS.has(key)
+          ? mergeReviewState(key, current ?? (Array.isArray(value) ? [] : {}), base, value, scope, req.user)
+          : ['up_leave_requests', 'up_permissions'].includes(key)
+            ? mergeRows(key, current, value, scope, req.user)
+            : mergeScopedObject(key, current, value, scope, req.user);
         await tx.run('UPDATE settings SET value = ?, updated_at = ? WHERE key = ?', JSON.stringify(next), now, dbKey);
-        return filterState(key, next, scope);
+        return filterState(key, next, scope, req.user);
       });
     } else {
       saved = db.transaction(() => {
@@ -441,13 +640,18 @@ module.exports = function workforceRoutes({ db }) {
           else if (key === 'up_leaves') current = legacyCalendar(legacy, value.month);
           else if (key === 'up_leaves_hist') current = legacyCalendarHistory(legacy);
         }
-        const next = ['up_leave_requests', 'up_permissions'].includes(key)
-          ? mergeRows(key, current, value, scope, req.user)
-          : mergeScopedObject(key, current, value, scope, req.user);
+        const base = REVIEW_KEYS.has(key)
+          ? (req.body && Object.prototype.hasOwnProperty.call(req.body, 'base') ? validateState(key, req.body.base) : current ?? (Array.isArray(value) ? [] : {}))
+          : null;
+        const next = REVIEW_KEYS.has(key)
+          ? mergeReviewState(key, current ?? (Array.isArray(value) ? [] : {}), base, value, scope, req.user)
+          : ['up_leave_requests', 'up_permissions'].includes(key)
+            ? mergeRows(key, current, value, scope, req.user)
+            : mergeScopedObject(key, current, value, scope, req.user);
         Q.run(db, `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
         dbKey, JSON.stringify(next), now);
-        return filterState(key, next, scope);
+        return filterState(key, next, scope, req.user);
       })();
     }
     res.json({ value: saved });
