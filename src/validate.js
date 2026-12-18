@@ -23,6 +23,7 @@ const SOURCE_MAX_LIST = 50;
 
 const MSG = {
   eId: 'Enter your employee ID in the format EMP-0000.',
+  eLoginId: 'Enter your 4-digit employee ID, with or without the EMP- prefix.',
   eIdTaken: 'This employee ID is already registered.',
   ePass: 'Enter your password.',
   eName: 'Enter your full name as it appears on your record.',
@@ -46,6 +47,10 @@ const MSG = {
 const str = (v) => (typeof v === 'string' ? v : '');
 const clean = (v) => str(v).replace(/\s+/g, ' ').trim();     // collapse whitespace, trim
 const upper = (v) => str(v).trim().toUpperCase();
+const normalizeLoginId = (v) => {
+  const id = upper(v);
+  return /^\d{4}$/.test(id) ? `EMP-${id}` : id;
+};
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 /** Escapes % _ \ so user text can sit inside a LIKE pattern (use with ESCAPE '\'). */
@@ -85,5 +90,5 @@ function effectiveSources(record) {
 module.exports = {
   RE_ID, RE_MAIL, RE_MOBILE, RE_ORDER_PHONE, RE_ORDER_ID,
   ROLES, PAYMENTS, STATUSES, COMPLETED_STATUSES, BASE_SOURCES, SOURCE_MAX_LEN, SOURCE_MAX_LIST, LATE_BUILTIN_SOURCES,
-  MSG, str, clean, upper, hasOwn, likeEscape, sourceKey, effectiveSources,
+  MSG, str, clean, upper, normalizeLoginId, hasOwn, likeEscape, sourceKey, effectiveSources,
 };

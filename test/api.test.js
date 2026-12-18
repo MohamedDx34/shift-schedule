@@ -89,6 +89,14 @@ describe('signing in', () => {
     assert.equal((await admin.get('/api/auth/session')).data.user.id, 'EMP-9000');
   });
 
+  it('accepts a four-digit employee ID without the EMP prefix', async () => {
+    const digitsOnly = fresh();
+    const res = await digitsOnly.post('/api/auth/login', { id: '9000', password: 'AdminPass1' });
+    assert.equal(res.status, 200);
+    assert.equal(res.data.user.id, 'EMP-9000');
+    assert.equal(res.data.user.role, 'Admin');
+  });
+
   it('"Remember me" gives a long-lived cookie', async () => {
     const res = await fetch(srv.base + '/api/auth/login', { method: 'POST', headers: { 'X-Requested-With': 'fetch', 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'EMP-9000', password: 'AdminPass1', remember: true }) });
     assert.match(res.headers.get('set-cookie'), /Max-Age=2592000/);

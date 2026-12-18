@@ -109,11 +109,11 @@ module.exports = function authRoutes({ db, cfg }) {
 
   r.post('/login', loginLimiter, async (req, res) => {
     const b = req.body ?? {};
-    const id = V.upper(b.id);
+    const id = V.normalizeLoginId(b.id);
     const password = V.str(b.password);
     const remember = b.remember === true;
     const fields = {};
-    if (!V.RE_ID.test(id)) fields.id = V.MSG.eId;
+    if (!V.RE_ID.test(id)) fields.id = V.MSG.eLoginId;
     if (!password) fields.password = V.MSG.ePass;
     if (Object.keys(fields).length) throw E.validation(fields);
 

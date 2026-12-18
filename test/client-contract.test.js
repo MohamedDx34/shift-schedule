@@ -103,6 +103,12 @@ describe('the real front-end client against the real server', () => {
     await assert.rejects(api.login('nope', ''), (e) => e.code === 'validation' && !!e.fields.id && !!e.fields.password);
   });
 
+  it('accepts a four-digit employee ID in the API client', async () => {
+    const api = loadClient(makeJar());
+    const result = await api.login('2481', 'demo123');
+    assert.equal(result.user.id, 'EMP-2481');
+  });
+
   it('an Agent signs in and refresh() loads their account, the directory, teams, sources and orders', async () => {
     const api = loadClient(jar);
     const r = await api.login('EMP-2481', 'demo123', true);

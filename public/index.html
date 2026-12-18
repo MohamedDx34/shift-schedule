@@ -7605,6 +7605,12 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   "use strict";
   var API = window.UPApi = { enabled: false, demo: false, user: null, users: [], teams: [], orders: {}, sourcesRecord: null, sharedState: {}, legacyLeaves: [], onUnauthorized: null, _sig: "" };
 
+  function normalizeEmployeeId(value){
+    var id = String(value || "").trim().toUpperCase();
+    return /^\d{4}$/.test(id) ? "EMP-" + id : id;
+  }
+  API.normalizeEmployeeId = normalizeEmployeeId;
+
   function mkErr(status, body){
     var e = body && body.error ? body.error : {};
     var err = new Error(e.message || "Something went wrong. Please try again.");
@@ -7703,7 +7709,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   API.ordersOf = function(id){ return JSON.parse(JSON.stringify(API.orders[String(id).toUpperCase()] || [])); };
   API.teamsList = function(){ return API.teams.map(function(t){ return { id: t.id, name: t.name }; }); };
   API.verify = function(pw){ return API.request("POST", "/api/auth/verify-password", { password: pw }).then(function(r){ return !!(r && r.ok); }, function(){ return false; }); };
-  API.login = function(id, password, remember){ return API.request("POST", "/api/auth/login", { id: id, password: password, remember: !!remember }, { noAuthRedirect: true }); };
+  API.login = function(id, password, remember){ return API.request("POST", "/api/auth/login", { id: normalizeEmployeeId(id), password: password, remember: !!remember }, { noAuthRedirect: true }); };
   API.logout = function(){ API.user = null; return API.request("POST", "/api/auth/logout", {}, { noAuthRedirect: true }).then(function(){}, function(){}); };
   // Re-read who is signed in and the account / team lists. Resolves true when something changed.
   API.refresh = function(){
@@ -7936,6 +7942,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
 
   var MSG = {
     eId: "Enter your employee ID in the format EMP-0000.",
+    eLoginId: "Enter your 4-digit employee ID, with or without the EMP- prefix.",
     eIdTaken: "This employee ID is already registered.",
     ePass: "Enter your password.",
     eName: "Enter your full name as it appears on your record.",
@@ -10372,8 +10379,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   $("#doLogin").addEventListener("click", function(){
     ensureNotifyPermission();
     var btn = this, ok = true;
-    var id = $("#l-id").value.trim().toUpperCase(), pw = $("#l-pass").value;
-    if(!reId.test(id)) ok = fail("l-id", MSG.eId);
+    var id = API.normalizeEmployeeId($("#l-id").value), pw = $("#l-pass").value;
+    if(!reId.test(id)) ok = fail("l-id", MSG.eLoginId);
     if(!pw) ok = fail("l-pass", MSG.ePass) && ok;
     if(!ok) return;
 
