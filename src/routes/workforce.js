@@ -25,6 +25,7 @@ const REVIEW_KEYS = new Set(['up_notes', 'up_errors', 'up_err_categories', 'up_e
 const ERROR_KEYS = new Set(['up_errors', 'up_err_categories', 'up_err_seq']);
 const DB_PREFIX = 'shared:';
 const SHIFT_KEYS = new Set(['am', 'mid', 'eve', 'night']);
+const SWAP_SHIFT_KEYS = new Set(['am', 'mid', 'night']);
 const STATUS_KEYS = new Set(['pending', 'approved', 'rejected']);
 const LEAVE_DECISION_USER_ID = '7023';
 
@@ -344,15 +345,18 @@ function isIsoDate(value) {
 function validNewRow(key, row, scope, user, existing) {
   if (!row || typeof row.id !== 'string' || !row.id || !ownerId(row) || !isIsoDate(row.createdAt)) return false;
   if (key === 'up_swaps') {
-    const valid = typeof row.aId === 'string' && typeof row.bId === 'string' && row.aId !== row.bId
+    const targetId = typeof row.bId === 'string' ? row.bId : null;
+    const swapAgentIds = scope.swapAgentIds || scope.agentIds;
+    const valid = typeof row.aId === 'string' && targetId !== null && (!targetId || row.aId !== targetId)
       && row.aId === row.ownerId
       && row.byId === row.ownerId && typeof row.date === 'string' && validDate(row.date)
-      && [...SHIFT_KEYS, 'off'].includes(row.aShift) && [...SHIFT_KEYS, 'off'].includes(row.bShift)
-      && STATUS_KEYS.has(row.status) && (scope.swapAgentIds || scope.agentIds).has(row.aId)
-      && (scope.swapAgentIds || scope.agentIds).has(row.bId);
+      && SWAP_SHIFT_KEYS.has(row.aShift) && SWAP_SHIFT_KEYS.has(row.bShift)
+      && STATUS_KEYS.has(row.status) && scope.agentIds.has(row.aId)
+      && (!targetId || swapAgentIds.has(targetId));
     if (!valid || user.role !== 'Agent' || row.ownerId !== String(user.id) || row.status !== 'pending') return false;
+    const participants = [row.aId, targetId].filter(Boolean);
     return !existing.some((item) => item.status === 'pending' && item.date === row.date
-      && [item.aId, item.bId].some((id) => [row.aId, row.bId].includes(id)));
+      && [item.aId, item.bId].some((id) => id && participants.includes(id)));
   }
   if (key === 'up_leave_requests') {
     const date = `${row.month}-${String(row.day).padStart(2, '0')}`;

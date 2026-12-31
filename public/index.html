@@ -871,6 +871,7 @@ input[aria-invalid="true"]{border-color:var(--danger);background:var(--danger-so
 .dash-ico.ico-errors{background:linear-gradient(135deg,var(--tile-errors-a),var(--tile-errors-b))}
 .dash-ico.ico-leaves{background:linear-gradient(135deg,var(--tile-leaves-a),var(--tile-leaves-b))}
 .dash-ico.ico-permission{background:linear-gradient(135deg,var(--tile-permission-a),var(--tile-permission-b))}
+.dash-ico.ico-swap{background:linear-gradient(135deg,#0F766E,#22D3EE)}
 /* Task Control: its own fuchsia tile + a thin accent bar down the left edge of the Home card */
 .dash-card.dash-card-feature{--dist-a:#A21CAF;--dist-b:#D946EF;position:relative;overflow:hidden}
 /* Home cards: every card on the Home page carries the same thin accent bar down its left edge (first used by Task Control).
@@ -888,6 +889,7 @@ input[aria-invalid="true"]{border-color:var(--danger);background:var(--danger-so
 #dashHome .dash-card:has(> .ico-follow){--bar:linear-gradient(180deg,var(--tile-follow-a),var(--tile-follow-b))}
 #dashHome .dash-card:has(> .ico-break){--bar:linear-gradient(180deg,var(--tile-break-a),var(--tile-break-b))}
 #dashHome .dash-card:has(> .ico-permission){--bar:linear-gradient(180deg,var(--tile-permission-a),var(--tile-permission-b))}
+#dashHome .dash-card:has(> .ico-swap){--bar:linear-gradient(180deg,#0F766E,#22D3EE)}
 #dashHome .dash-card:has(> .ico-retention){--bar:linear-gradient(180deg,var(--tile-retention-a),var(--tile-retention-b))}
 #dashHome .dash-card:has(> .ico-analysis){--bar:linear-gradient(180deg,#1E6DAB,var(--brand-blue))}
 #dashHome .dash-card:has(> .ico-eval){--bar:linear-gradient(180deg,var(--tile-eval-a),var(--tile-eval-b))}
@@ -6453,6 +6455,14 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
           <span class="stat-line" id="statPermission"></span>
         </button>
 
+        <button class="dash-card" type="button" data-action="swap" id="dashCardSwap">
+          <span class="dash-ico ico-swap" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l4 4-4 4"/><path d="M3 7h18"/><path d="M7 21l-4-4 4-4"/><path d="M21 17H3"/></svg>
+          </span>
+          <b>Shift Swap</b>
+          <span class="stat-line">Request or review a shift change</span>
+        </button>
+
 
         <button class="dash-card" type="button" data-action="notes" id="dashCardNotes">
           <span class="dash-ico ico-notes" aria-hidden="true">
@@ -7167,18 +7177,28 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
           <ul id="permLog"></ul>
         </div>
       </div>
-      <section class="list-card" id="psSwap" style="margin-top:20px">
-        <h3>Swap Agent</h3>
-        <p class="dash-sub">Choose another agent and a future date. Your name is filled in automatically.</p>
+    </div>
+
+    <div id="dashSwap" hidden>
+      <button class="back-btn" id="swapBack" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+        Back to dashboard
+      </button>
+      <div class="orders-head"><div><h2>Shift Swap</h2><p class="dash-sub">Choose your shift and request a teammate swap or an open shift change.</p></div></div>
+      <section class="list-card">
+        <h3>New request</h3>
         <div class="filter-bar">
-          <div class="filter-group grow"><label for="swA">Your agent</label><div class="control is-select"><select id="swA" aria-label="Your agent"></select></div></div>
-          <div class="filter-group grow"><label for="swB">Agent to swap with</label><div class="control is-select"><select id="swB" aria-label="Agent to swap with"></select></div></div>
           <div class="filter-group grow"><label for="swDate">Shift date</label><div class="control"><input id="swDate" type="date"></div></div>
+          <div class="filter-group grow"><label for="swMyShift">Your current shift</label><div class="control is-select"><select id="swMyShift" aria-label="Your current shift"></select></div></div>
+          <div class="filter-group grow"><label for="swB">Teammate (optional)</label><div class="control is-select"><select id="swB" aria-label="Teammate, optional"></select></div></div>
+          <div class="filter-group grow"><label id="swOtherShiftLabel" for="swOtherShift">Requested shift</label><div class="control is-select"><select id="swOtherShift" aria-label="Requested shift"></select></div></div>
         </div>
         <div id="swPrev" aria-live="polite"></div>
         <p class="field-hint" id="swHint"></p>
-        <button class="submit" id="swSend" type="button">Send swap request</button>
-        <h3 style="margin-top:24px">My swap requests</h3>
+        <button class="submit" id="swSend" type="button">Send request to Shift Manager</button>
+      </section>
+      <section class="list-card" style="margin-top:20px">
+        <h3>My swap requests</h3>
         <ul class="sw-list" id="swLog"></ul>
       </section>
     </div>
@@ -9901,7 +9921,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
      page allows, and it never leaves the Back button / title half-hidden under the floating menu button.
      The Home page keeps its welcome banner at the top, as before. (To open every page at the very top again: make this
      function return 0.) */
-  var PAGE_IDS = ["dashProfile","dashOrders","dashOrderHistory","dashAutoReview","dashFollowup","dashManager","dashAccounts","dashBreak","dashPermission","dashRetention","dashRetentionHistory","dashNotes","dashSearch","dashSettings","dashLocation","dashTaskDist","dashMyEval","dashLeads"];
+  var PAGE_IDS = ["dashProfile","dashOrders","dashOrderHistory","dashAutoReview","dashFollowup","dashManager","dashAccounts","dashBreak","dashPermission","dashSwap","dashRetention","dashRetentionHistory","dashNotes","dashSearch","dashSettings","dashLocation","dashTaskDist","dashMyEval","dashLeads"];
   function docTop(el){ var y = 0; while(el){ y += el.offsetTop; el = el.offsetParent; } return y; }   // position in the page, not affected by animations
   function pageContentScroll(){
     var page = null, i, el;
@@ -9948,8 +9968,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   var VIEW_KEY = "up_view";   // remembers which dashboard page this tab was on, so a refresh doesn't bounce to the dashboard home
   /* ---------- Page history: Back always returns to the page you were just on ---------- */
   var VSTACK_KEY = "up_view_stack", viewStack = [], curView = null, viewNavBusy = false, mgrDirect = false;
-  var VIEW_NAMES = {home:"home", dashboard:"dashboard", orders:"My Orders", orderhistory:"Order History", autoreview:"Auto Review", followup:"Follow Up", "break":"Break Request", permission:"Leaves & Permissions", attendance:"Attendance", retention:"Retention", retentionhistory:"Retention History", notes:"Notes", profile:"Profile", settings:"Settings", manager:"Shift Manager", accounts:"Employee Accounts", location:"Location", search:"Search results", taskdist:"Task Control", myeval:"Evaluation & Mistakes", leads:"Leads"};
-  var BACK_BTNS = {setBack:"dashboard", profileBack:"dashboard", ordersBack:"dashboard", ohBack:"orders", arBack:"orders", fuBack:"dashboard", mgrBack:"dashboard", acctBack:"dashboard", permBack:"dashboard", attPgBack:"dashboard", notesBack:"dashboard", retentionBack:"dashboard", rhBack:"retention", brkBack:"dashboard", locBack:"dashboard", tdBack:"dashboard", myEvalBack:"dashboard", leadsBack:"dashboard"};
+  var VIEW_NAMES = {home:"home", dashboard:"dashboard", orders:"My Orders", orderhistory:"Order History", autoreview:"Auto Review", followup:"Follow Up", "break":"Break Request", permission:"Leaves & Permissions", swap:"Shift Swap", attendance:"Attendance", retention:"Retention", retentionhistory:"Retention History", notes:"Notes", profile:"Profile", settings:"Settings", manager:"Shift Manager", accounts:"Employee Accounts", location:"Location", search:"Search results", taskdist:"Task Control", myeval:"Evaluation & Mistakes", leads:"Leads"};
+  var BACK_BTNS = {setBack:"dashboard", profileBack:"dashboard", ordersBack:"dashboard", ohBack:"orders", arBack:"orders", fuBack:"dashboard", mgrBack:"dashboard", acctBack:"dashboard", permBack:"dashboard", swapBack:"dashboard", attPgBack:"dashboard", notesBack:"dashboard", retentionBack:"dashboard", rhBack:"retention", brkBack:"dashboard", locBack:"dashboard", tdBack:"dashboard", myEvalBack:"dashboard", leadsBack:"dashboard"};
   var MGR_BACK_IDS = ["mgrFollowBack", "mgrBreakBack", "mgrAnalysisBack", "mgrEvalBack", "mgrErrorsBack", "mgrLeavesBack", "mgrLeadDistBack"];
   function saveViewStack(){ try{ session.set(VSTACK_KEY, JSON.stringify(viewStack)); }catch(e){} }
   function restoreViewStack(raw){
@@ -9988,6 +10008,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(/^(?:dashboard|orders|orderhistory|autoreview|followup|retention|retentionhistory|search|location|leads|taskdist|break|attendance|accounts)$/.test(view)) view = "home";   // pages that were removed
     if(view === "manager" && !canReviewStaff(currentUser)) view = "home";
     if(view === "accounts" && !isManager(currentUser)) view = "home";
+    if(view === "swap" && currentUser.role !== "Agent") view = "home";
     if(view === "myeval" && canReviewStaff(currentUser)) view = "home";
     if(view === "leads" && canReviewStaff(currentUser)) view = "home";   // Leads: employees only
     session.set(VIEW_KEY, view);
@@ -10010,6 +10031,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(view === "retention") renderRetention();
     if(view === "dashboard") renderDashboardPage();
     if(view === "notes"){ ntClearSearch(); renderNotes(); }
+    if(view === "swap") renderPsSwap();
     if(view === "search") renderSearchPage();   // Search results: opened with Enter from the global search
     if(view === "retentionhistory") renderRetentionHistory();   // Retention History is a sub-page of Retention, opened from there
     $("#dashHome").hidden = view !== "home";
@@ -10023,6 +10045,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     $("#dashAccounts").hidden = view !== "accounts";
     $("#dashBreak").hidden = view !== "break";
     $("#dashPermission").hidden = view !== "permission";
+    $("#dashSwap").hidden = view !== "swap";
     $("#dashAttendance").hidden = view !== "attendance"; if(view === "attendance") renderPermSched();
     $("#dashRetention").hidden = view !== "retention";
     $("#dashNotes").hidden = view !== "notes";
@@ -10108,7 +10131,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
 
   function handleAction(action){
     closeDropdowns();
-    if(action === "home" || action === "notes" || action === "dashboard" || action === "profile" || action === "orders" || action === "followup" || action === "manager" || action === "accounts" || action === "break" || action === "permission" || action === "attendance" || action === "retention" || action === "settings" || action === "location" || action === "taskdist" || action === "myeval" || action === "leads"){
+    if(action === "home" || action === "notes" || action === "dashboard" || action === "profile" || action === "orders" || action === "followup" || action === "manager" || action === "accounts" || action === "break" || action === "permission" || action === "swap" || action === "attendance" || action === "retention" || action === "settings" || action === "location" || action === "taskdist" || action === "myeval" || action === "leads"){
       showView(action); closeSidebar(); return;
     }
     // "manager:followups" / "manager:breaks" open the Manager page straight on that section
@@ -10572,6 +10595,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     $("#dashCardFollowup").hidden = !prefs.dashShowFollowup;
     $("#dashCardBreak").hidden = !prefs.dashShowBreak;
     $("#dashCardPermission").hidden = !prefs.dashShowPermission;
+    $("#dashCardSwap").hidden = !(currentUser && currentUser.role === "Agent");
     $("#dashCardRetention").hidden = !prefs.dashShowRetention;
     $("#dashCardLocation").hidden = !prefs.dashShowLocation;
     $("#dashCardDashboard").hidden = !prefs.dashShowDashboard;
@@ -19023,96 +19047,106 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(b.hasAttribute("data-ps-open")){ var k = b.getAttribute("data-ps-open"); psOpen = psOpen === k ? "" : k; renderPermSched(); }
   });
 
-  // ---------- Shift swaps: two teammates swap their shift on one day (shifts come from the Attendance schedule); a Manager approves ----------
-  var SWAP_KEY = "up_swaps", swA = "", swB = "", swDate = "";
+  // ---------- Shift swaps: direct teammate swaps and open shift-change requests ----------
+  var SWAP_KEY = "up_swaps", swB = "", swMyShift = "", swOtherShift = "", swDate = "";
+  var SWAP_SHIFTS = [
+    { k: "am", label: "Morning" },
+    { k: "mid", label: "Middle" },
+    { k: "night", label: "Night" }
+  ];
   var SWAP_STATUS = { pending: { label: "Waiting for Shift Manager", cls: "status-waiting" }, approved: { label: "Approved", cls: "fu-completed" }, rejected: { label: "Rejected", cls: "fu-pending" } };
-  var SW_DOW = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
   function swValid(x){ return !!x && typeof x.id === "string" && typeof x.aId === "string" && typeof x.bId === "string" && typeof x.date === "string" && typeof x.status === "string" && typeof x.createdAt === "string"; }
   function loadSwaps(){ var l = readJSON(store, SWAP_KEY, []); return Array.isArray(l) ? l.filter(swValid) : []; }
-  // change the freshest copy, then save (fn may return a new list); swaps older than ~60 days are dropped
   function withSwaps(fn){
     var l = loadSwaps(), r = fn(l) || l, old = dayKey(new Date(Date.now() - 60 * 864e5).toISOString());
     store.set(SWAP_KEY, JSON.stringify(r.filter(function(x){ return x.date >= old; })));
-    tdRefresh();   // an approved swap changes who is due in which shift today
+    tdRefresh();
   }
   function swParts(d){ var p = String(d).split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
-  function swDow(d){ var x = swParts(d); return isNaN(x.getTime()) ? "" : SW_DOW[x.getDay()]; }
   function swDateLabel(d){ var x = swParts(d); return isNaN(x.getTime()) ? String(d) : x.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }); }
-  function swSh(v){ return v === "off" ? "Off" : (LV_SH_BY[v] ? LV_SH_BY[v].label : "—"); }
+  function swSh(v){ var opt = SWAP_SHIFTS.find(function(x){ return x.k === v; }); return opt ? opt.label : (v === "off" ? "Off" : (LV_SH_BY[v] ? LV_SH_BY[v].label : "—")); }
   function swNm(id){ var a = findAccount(id); return a ? a.name : id; }
-  // the shift this person works on that date, read from their weekly attendance schedule ("" = not set)
-  function swShiftOf(id, d){ var sc = loadAtt()[id], dw = swDow(d); return attValid(sc) && dw ? sc.days[dw] : ""; }
-  function swMates(){   // the people I can swap with: my own team (the Admin has no schedule)
+  function swMates(){
     var mine = teamOf(currentUser);
-    return loadAccounts().filter(isApprovedAcc).filter(function(a){ return a.role === "Agent" && teamOf(a) === mine; }).sort(function(a, b){ return a.name.localeCompare(b.name); });
+    return loadAccounts().filter(isApprovedAcc).filter(function(a){ return a.role === "Agent" && a.id !== currentUser.id && teamOf(a) === mine; }).sort(function(a, b){ return a.name.localeCompare(b.name); });
   }
-  function swBusy(l, d, ids){ return l.some(function(x){ return x.status === "pending" && x.date === d && (ids.indexOf(x.aId) !== -1 || ids.indexOf(x.bId) !== -1); }); }
-  function swCard(id, v){ return '<div class="sw-card">' + nmAv(id, swNm(id)) + "<b>" + esc(swNm(id)) + "</b><small>" + esc(swDateLabel(swDate)) + "</small>" + attCell(v) + "</div>"; }
+  function swBusy(l, d, ids){ return l.some(function(x){ return x.status === "pending" && x.date === d && (ids.indexOf(x.aId) !== -1 || (x.bId && ids.indexOf(x.bId) !== -1)); }); }
   function swItemHTML(x, mgr){
-    var st = SWAP_STATUS[x.status] || SWAP_STATUS.pending, btn = "", id = esc(x.id);
+    var st = SWAP_STATUS[x.status] || SWAP_STATUS.pending, btn = "", id = esc(x.id), hasTarget = !!x.bId;
     if(mgr) btn = x.status === "pending" ? '<button type="button" class="btn-primary-sm" data-sw-ok="' + id + '">Approve</button><button type="button" class="btn-ghost" data-sw-no="' + id + '">Reject</button>'
       : '<button type="button" class="btn-ghost" data-sw-del="' + id + '">Delete</button>';
     else if(x.status === "pending" && x.byId === currentUser.id) btn = '<button type="button" class="btn-ghost" data-sw-cancel="' + id + '">Cancel</button>';
-    return "<li><div><b>" + esc(x.aName) + " &#8644; " + esc(x.bName) + "</b>" +
-      "<small>" + esc(swDateLabel(x.date)) + " · " + esc(swSh(x.aShift)) + " &harr; " + esc(swSh(x.bShift)) + "</small>" +
+    var title = hasTarget ? esc(x.aName) + " &#8644; " + esc(x.bName || swNm(x.bId)) : esc(x.aName) + " · Open shift request";
+    var shifts = hasTarget ? swSh(x.aShift) + " &harr; " + swSh(x.bShift) : swSh(x.aShift) + " &rarr; " + swSh(x.bShift) + " · No teammate selected";
+    return "<li><div><b>" + title + "</b>" +
+      "<small>" + esc(swDateLabel(x.date)) + " · " + esc(shifts) + "</small>" +
       (mgr && x.status === "pending" ? covHintSwap(x) : "") + "<small>Sent " + esc(fmtDateTime(x.createdAt)) + (x.byName && x.byId !== x.aId ? " by " + esc(x.byName) : "") +
       (x.status !== "pending" && x.decidedByName ? " · " + esc(st.label.toLowerCase()) + " by " + esc(x.decidedByName) : "") + "</small></div>" +
       '<div class="sw-side"><span class="badge ' + st.cls + '">' + esc(st.label) + "</span>" + btn + "</div></li>";
   }
   function renderPsSwap(){
-    if(!$("#psSwap") || !currentUser) return;
-    $("#psSwap").hidden = currentUser.role !== "Agent";
-    if(currentUser.role !== "Agent") return;
-    var mates = swMates(), today = dayKey(nowISO()), adm = isAdmin(currentUser);
-    swA = currentUser.id;
-    if(swB && (swB === swA || !mates.some(function(m){ return m.id === swB; }))) swB = "";
+    if(!$("#dashSwap") || !currentUser || currentUser.role !== "Agent") return;
+    var mates = swMates(), today = dayKey(nowISO());
+    if(swB && !mates.some(function(m){ return m.id === swB; })) swB = "";
     if(!swDate || swDate < today) swDate = today;
-    function opts(skip, cur){
-      return '<option value="">Choose employee</option>' + mates.filter(function(m){ return m.id !== skip; }).map(function(m){
-        return '<option value="' + esc(m.id) + '"' + (m.id === cur ? " selected" : "") + ">" + esc(m.name) + (m.id === currentUser.id ? " (You)" : "") + "</option>";
+    function shiftOptions(cur){
+      return '<option value="">Choose a shift</option>' + SWAP_SHIFTS.map(function(x){
+        return '<option value="' + x.k + '"' + (x.k === cur ? " selected" : "") + ">" + x.label + "</option>";
       }).join("");
     }
-    friSet($("#swA"), opts(swB, swA)); $("#swA").value = swA;
-    $("#swA").disabled = true;
-    friSet($("#swB"), opts(swA, swB)); $("#swB").value = swB;
+    friSet($("#swB"), '<option value="">No teammate - open request</option>' + mates.map(function(m){
+      return '<option value="' + esc(m.id) + '"' + (m.id === swB ? " selected" : "") + ">" + esc(m.name) + "</option>";
+    }).join(""));
+    $("#swB").value = swB;
+    friSet($("#swMyShift"), shiftOptions(swMyShift)); $("#swMyShift").value = swMyShift;
+    friSet($("#swOtherShift"), shiftOptions(swOtherShift)); $("#swOtherShift").value = swOtherShift;
+    setText($("#swOtherShiftLabel"), swB ? "Teammate's current shift" : "Requested shift");
     var dt = $("#swDate"); dt.min = today; if(dt.value !== swDate) dt.value = swDate;
-    var sa = swA ? swShiftOf(swA, swDate) : "", sb = swB ? swShiftOf(swB, swDate) : "", msg = "", ok = false;
-    if(adm) msg = "The Admin account has no weekly schedule, so it can't swap shifts.";
-    else if(!swA || !swB) msg = "Choose the two employees who want to swap.";
-    else if(!sa || !sb) msg = (!sa ? swNm(swA) : swNm(swB)) + " hasn't set a weekly schedule yet.";
-    else if(sa === sb) msg = "They have the same shift on that day, so there is nothing to swap.";
-    else if(swBusy(loadSwaps(), swDate, [swA, swB])) msg = "One of them already has a swap waiting for that day.";
-    else { ok = true; msg = swNm(swA) + " will work " + swSh(sb) + " and " + swNm(swB) + " will work " + swSh(sa) + " on " + swDateLabel(swDate) + "."; }
-    friSet($("#swPrev"), swA && swB && sa && sb ? '<div class="sw-prev">' + swCard(swA, sa) + '<span class="sw-arrow" aria-hidden="true">&#8644;</span>' + swCard(swB, sb) + "</div>" : "");
+    var msg = "", ok = false, ids = [currentUser.id];
+    if(swB) ids.push(swB);
+    if(!swMyShift || !swOtherShift) msg = "Choose your current shift and the shift you want.";
+    else if(swMyShift === swOtherShift) msg = "Choose a different shift for your request.";
+    else if(swDate < today) msg = "Choose today or a future date.";
+    else if(swB && !mates.some(function(m){ return m.id === swB; })) msg = "Choose a teammate from your team.";
+    else if(swBusy(loadSwaps(), swDate, ids)) msg = "One of these employees already has a pending request for that date.";
+    else {
+      ok = true;
+      msg = swB
+        ? "You work " + swSh(swMyShift) + "; " + swNm(swB) + " works " + swSh(swOtherShift) + ". The Shift Manager will review the swap."
+        : "You work " + swSh(swMyShift) + " and want " + swSh(swOtherShift) + ". Your Shift Manager will review this open request.";
+    }
+    var preview = swMyShift && swOtherShift
+      ? '<div class="sw-prev"><div class="sw-card"><b>' + esc(currentUser.name) + '</b><small>' + esc(swDateLabel(swDate)) + '</small>' + esc(swSh(swMyShift)) + '</div><span class="sw-arrow" aria-hidden="true">' + (swB ? "&#8644;" : "&rarr;") + '</span><div class="sw-card"><b>' + (swB ? esc(swNm(swB)) : "Requested shift") + '</b><small>' + esc(swDateLabel(swDate)) + '</small>' + esc(swSh(swOtherShift)) + '</div></div>' : "";
+    friSet($("#swPrev"), preview);
     setText($("#swHint"), msg); $("#swSend").disabled = !ok;
     var mine = loadSwaps().filter(function(x){ return x.byId === currentUser.id || x.aId === currentUser.id || x.bId === currentUser.id; })
       .sort(function(x, y){ return x.createdAt < y.createdAt ? 1 : -1; });
     friSet($("#swLog"), mine.length ? mine.map(function(x){ return swItemHTML(x, false); }).join("") : '<li><small>No swap requests yet.</small></li>');
   }
   function sendSwap(){
-    if(!currentUser) return;
-    var a = swA, b = swB, d = swDate, sa = swShiftOf(a, d), sb = swShiftOf(b, d), ids = swMates().map(function(m){ return m.id; }), made = null;
-    if(!a || !b || a === b || !sa || !sb || sa === sb || d < dayKey(nowISO()) || ids.indexOf(a) < 0 || ids.indexOf(b) < 0){ renderPsSwap(); return; }
+    if(!currentUser || currentUser.role !== "Agent") return;
+    var a = currentUser.id, b = swB, d = swDate, sa = swMyShift, sb = swOtherShift;
+    var ids = swMates().map(function(m){ return m.id; }), made = null;
+    if(!sa || !sb || sa === sb || d < dayKey(nowISO()) || (b && (b === a || ids.indexOf(b) < 0))){ renderPsSwap(); return; }
     withSwaps(function(l){
-      if(swBusy(l, d, [a, b])) return;
-      made = { id: uid(), ownerId: currentUser.id, aId: a, aName: swNm(a), bId: b, bName: swNm(b), date: d, aShift: sa, bShift: sb, byId: currentUser.id, byName: currentUser.name,
+      if(swBusy(l, d, b ? [a, b] : [a])) return;
+      made = { id: uid(), ownerId: currentUser.id, aId: a, aName: currentUser.name, bId: b || "", bName: b ? swNm(b) : "", date: d, aShift: sa, bShift: sb, byId: currentUser.id, byName: currentUser.name,
         status: "pending", createdAt: nowISO(), decidedBy: null, decidedByName: null, decidedAt: null };
       l.push(made);
     });
-    if(!made){ toast("One of them already has a swap waiting for that day."); renderPsSwap(); return; }
-    audit("Shift swap requested", made.aName + " / " + made.bName + " · " + d);
-    swB = ""; renderPsSwap();
-    toast("Swap request sent to your Shift Manager.");
+    if(!made){ toast("One of these employees already has a pending request for that date."); renderPsSwap(); return; }
+    audit("Shift swap requested", made.aName + (made.bName ? " / " + made.bName : " / open request") + " · " + d);
+    swB = ""; swOtherShift = ""; renderPsSwap();
+    toast("Shift request sent to your Shift Manager.");
   }
   function swCancel(id){
     withSwaps(function(l){ return l.filter(function(x){ return !(x.id === id && x.byId === currentUser.id && x.status === "pending"); }); });
     renderPsSwap(); toast("Swap request cancelled.");
   }
-  // Manager: approve / reject / delete
   function renderSwapMgr(){
     var ul = $("#mgrSwapList");
     if(!ul || !currentUser || !isManager(currentUser)) return;
-    var all = loadSwaps().filter(function(x){ return inScopeId(x.aId) || inScopeId(x.bId); });
+    var all = loadSwaps().filter(function(x){ return inScopeId(x.aId) || (x.bId && inScopeId(x.bId)); });
     var pend = all.filter(function(x){ return x.status === "pending"; }).sort(function(x, y){ return x.createdAt < y.createdAt ? -1 : 1; });
     var done = all.filter(function(x){ return x.status !== "pending"; }).sort(function(x, y){ return x.createdAt < y.createdAt ? 1 : -1; });
     setText($("#acctCountSwaps"), String(pend.length));
@@ -19122,12 +19156,17 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(!currentUser || !isManager(currentUser)) return;
     var req = null;
     withSwaps(function(l){ l.forEach(function(x){
-      if(x.id === id && x.status === "pending" && (inScopeId(x.aId) || inScopeId(x.bId))){
+      if(x.id === id && x.status === "pending" && (inScopeId(x.aId) || (x.bId && inScopeId(x.bId)))){
         x.status = approve ? "approved" : "rejected"; x.decidedBy = currentUser.id; x.decidedByName = currentUser.name; x.decidedAt = nowISO(); req = x;
       }
     }); });
     if(!req) toast("That request is no longer pending.");
-    else { audit("Shift swap " + req.status, req.aName + " / " + req.bName + " · " + req.date); toast("Swap " + req.status + ": " + req.aName + " & " + req.bName + " · " + swDateLabel(req.date) + "."); if(approve) covAfterSwap(req); }
+    else {
+      var who = req.bName ? req.aName + " & " + req.bName : req.aName + " open shift request";
+      audit("Shift swap " + req.status, who + " · " + req.date);
+      toast("Shift request " + req.status + ": " + who + " · " + swDateLabel(req.date) + ".");
+      if(approve) covAfterSwap(req);
+    }
     renderSwapMgr();
   }
   function swDelete(id){
@@ -19143,16 +19182,18 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(!Array.isArray(n)) return;
     n.forEach(function(x){
       if(!swValid(x)) return;
-      var was = o[x.id], me = currentUser.id, inv = x.aId === me || x.bId === me || x.byId === me, what = x.aName + " & " + x.bName + " on " + swDateLabel(x.date);
+      var was = o[x.id], me = currentUser.id, inv = x.aId === me || x.bId === me || x.byId === me;
+      var what = x.bId ? x.aName + " & " + x.bName : x.aName + " requested an open shift change";
       if(!was && x.status === "pending" && x.byId !== me){
-        if(isManager(currentUser) && (inScopeId(x.aId) || inScopeId(x.bId))) notify(what + ": shift swap waiting for approval.", "New swap request");
-        else if(x.aId === me || x.bId === me) notify((x.byName || "A teammate") + " asked to swap your shift with " + (x.aId === me ? x.bName : x.aName) + " on " + swDateLabel(x.date) + ".", "Swap request");
+        if(isManager(currentUser) && (inScopeId(x.aId) || (x.bId && inScopeId(x.bId)))) notify(what + " on " + swDateLabel(x.date) + ": waiting for approval.", "New swap request");
+        else if(x.bId && (x.aId === me || x.bId === me)) notify((x.byName || "A teammate") + " asked to swap shifts with " + (x.aId === me ? x.bName : x.aName) + " on " + swDateLabel(x.date) + ".", "Swap request");
       } else if(was && was.status === "pending" && x.status !== "pending" && inv && x.decidedBy !== me){
-        notify("Your shift swap (" + what + ") was " + x.status + (x.decidedByName ? " by " + x.decidedByName : "") + ".", "Swap " + x.status);
+        notify("Your shift request (" + what + " on " + swDateLabel(x.date) + ") was " + x.status + (x.decidedByName ? " by " + x.decidedByName : "") + ".", "Shift request " + x.status);
       }
     });
   }
-  $("#swA").addEventListener("change", function(){ swA = this.value; renderPsSwap(); });
+  $("#swMyShift").addEventListener("change", function(){ swMyShift = this.value; renderPsSwap(); });
+  $("#swOtherShift").addEventListener("change", function(){ swOtherShift = this.value; renderPsSwap(); });
   $("#swB").addEventListener("change", function(){ swB = this.value; renderPsSwap(); });
   $("#swDate").addEventListener("change", function(){ swDate = this.value; renderPsSwap(); });
   $("#swSend").addEventListener("click", sendSwap);
