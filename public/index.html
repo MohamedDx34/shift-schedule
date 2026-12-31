@@ -7102,6 +7102,11 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
           </aside>
         </div>
       </div>
+
+      <section class="list-card" id="mgrSwapCard" style="margin-top:22px">
+        <div class="orders-head"><div><h2>Swap Agent</h2><p class="dash-sub">Review requests to exchange shifts between teammates.</p></div><span class="badge status-waiting" id="acctCountSwaps">0</span></div>
+        <ul class="sw-list" id="mgrSwapList"></ul>
+      </section>
       </div>
 
     </div>
@@ -7148,6 +7153,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
             <div class="lv-shifts perm-shifts" id="lvReqShiftSeg" role="radiogroup" aria-labelledby="lvreq-shift-label"></div>
 
             <label id="lvreq-day-label" class="brk-label" style="margin-top:20px">Which day? <span class="lvreq-month" id="lvReqMonth"></span></label>
+            <div class="lv-nav" style="justify-content:flex-start;margin:8px 0"><button type="button" class="back-btn" id="lvReqPrev" aria-label="Previous month" title="Previous month">&#8249;</button><button type="button" class="back-btn" id="lvReqNext" aria-label="Next month" title="Next month">&#8250;</button></div>
             <div class="lvreq-days" id="lvReqDays" role="group" aria-labelledby="lvreq-day-label" data-mo-skip></div>
 
             <button class="submit" id="lvReqSendBtn" type="button" style="margin-top:20px">Send leave request to Shift Manager</button>
@@ -7161,6 +7167,20 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
           <ul id="permLog"></ul>
         </div>
       </div>
+      <section class="list-card" id="psSwap" style="margin-top:20px">
+        <h3>Swap Agent</h3>
+        <p class="dash-sub">Choose another agent and a future date. Your name is filled in automatically.</p>
+        <div class="filter-bar">
+          <div class="filter-group grow"><label for="swA">Your agent</label><div class="control is-select"><select id="swA" aria-label="Your agent"></select></div></div>
+          <div class="filter-group grow"><label for="swB">Agent to swap with</label><div class="control is-select"><select id="swB" aria-label="Agent to swap with"></select></div></div>
+          <div class="filter-group grow"><label for="swDate">Shift date</label><div class="control"><input id="swDate" type="date"></div></div>
+        </div>
+        <div id="swPrev" aria-live="polite"></div>
+        <p class="field-hint" id="swHint"></p>
+        <button class="submit" id="swSend" type="button">Send swap request</button>
+        <h3 style="margin-top:24px">My swap requests</h3>
+        <ul class="sw-list" id="swLog"></ul>
+      </section>
     </div>
 
     
@@ -8041,7 +8061,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   function makeStore(area){
     var mem = {};   // values the browser refused to keep (storage full, private mode, sandboxed frame) — newest copy, memory only
     var warnedAt = 0;
-    var sharedWorkforceKeys = ["up_leaves", "up_leaves_hist", "up_leave_requests", "up_leave_limit", "up_leave_closed", "up_permissions", "up_archive",
+  var sharedWorkforceKeys = ["up_leaves", "up_leaves_hist", "up_leave_requests", "up_swaps", "up_leave_limit", "up_leave_closed", "up_permissions", "up_archive",
       "up_notes", "up_errors", "up_err_categories", "up_err_seq", "up_evaluations", "up_kpi_template"];
     function warnFailed(){
       var now = Date.now();
@@ -19024,7 +19044,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   function swShiftOf(id, d){ var sc = loadAtt()[id], dw = swDow(d); return attValid(sc) && dw ? sc.days[dw] : ""; }
   function swMates(){   // the people I can swap with: my own team (the Admin has no schedule)
     var mine = teamOf(currentUser);
-    return loadAccounts().filter(isApprovedAcc).filter(function(a){ return !isAdmin(a) && teamOf(a) === mine; }).sort(function(a, b){ return a.name.localeCompare(b.name); });
+    return loadAccounts().filter(isApprovedAcc).filter(function(a){ return a.role === "Agent" && teamOf(a) === mine; }).sort(function(a, b){ return a.name.localeCompare(b.name); });
   }
   function swBusy(l, d, ids){ return l.some(function(x){ return x.status === "pending" && x.date === d && (ids.indexOf(x.aId) !== -1 || ids.indexOf(x.bId) !== -1); }); }
   function swCard(id, v){ return '<div class="sw-card">' + nmAv(id, swNm(id)) + "<b>" + esc(swNm(id)) + "</b><small>" + esc(swDateLabel(swDate)) + "</small>" + attCell(v) + "</div>"; }
@@ -19041,8 +19061,10 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   }
   function renderPsSwap(){
     if(!$("#psSwap") || !currentUser) return;
+    $("#psSwap").hidden = currentUser.role !== "Agent";
+    if(currentUser.role !== "Agent") return;
     var mates = swMates(), today = dayKey(nowISO()), adm = isAdmin(currentUser);
-    if(!swA || !mates.some(function(m){ return m.id === swA; })) swA = adm ? "" : currentUser.id;
+    swA = currentUser.id;
     if(swB && (swB === swA || !mates.some(function(m){ return m.id === swB; }))) swB = "";
     if(!swDate || swDate < today) swDate = today;
     function opts(skip, cur){
@@ -19051,6 +19073,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       }).join("");
     }
     friSet($("#swA"), opts(swB, swA)); $("#swA").value = swA;
+    $("#swA").disabled = true;
     friSet($("#swB"), opts(swA, swB)); $("#swB").value = swB;
     var dt = $("#swDate"); dt.min = today; if(dt.value !== swDate) dt.value = swDate;
     var sa = swA ? swShiftOf(swA, swDate) : "", sb = swB ? swShiftOf(swB, swDate) : "", msg = "", ok = false;
@@ -19072,7 +19095,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(!a || !b || a === b || !sa || !sb || sa === sb || d < dayKey(nowISO()) || ids.indexOf(a) < 0 || ids.indexOf(b) < 0){ renderPsSwap(); return; }
     withSwaps(function(l){
       if(swBusy(l, d, [a, b])) return;
-      made = { id: uid(), aId: a, aName: swNm(a), bId: b, bName: swNm(b), date: d, aShift: sa, bShift: sb, byId: currentUser.id, byName: currentUser.name,
+      made = { id: uid(), ownerId: currentUser.id, aId: a, aName: swNm(a), bId: b, bName: swNm(b), date: d, aShift: sa, bShift: sb, byId: currentUser.id, byName: currentUser.name,
         status: "pending", createdAt: nowISO(), decidedBy: null, decidedByName: null, decidedAt: null };
       l.push(made);
     });
@@ -19131,7 +19154,6 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   }
   $("#swA").addEventListener("change", function(){ swA = this.value; renderPsSwap(); });
   $("#swB").addEventListener("change", function(){ swB = this.value; renderPsSwap(); });
-  drpBuild($("#swDateDrp"), { mode: "single", from: "#swDate", placeholder: "Select a day" });
   $("#swDate").addEventListener("change", function(){ swDate = this.value; renderPsSwap(); });
   $("#swSend").addEventListener("click", sendSwap);
   $("#swLog").addEventListener("click", function(e){ var b = e.target.closest("[data-sw-cancel]"); if(b) swCancel(b.getAttribute("data-sw-cancel")); });
@@ -19913,8 +19935,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
      loadLeaves() also ignores a record from any other month, so last month's data never shows up. */
   var LEAVE_KEY = "up_leaves";
   var LEAVE_HIST_KEY = "up_leaves_hist";   // { "YYYY-MM": record } - every past month, kept for good
-  var lvViewMonth = null;                   // null = this month; otherwise a past "YYYY-MM" shown read-only
-  function lvPast(){ return !!lvViewMonth && lvViewMonth !== monthKey(nowISO()); }
+  var lvViewMonth = null;                   // null = this month; past months are read-only, future months can be booked
+  function lvPast(){ return !!lvViewMonth && lvViewMonth < monthKey(nowISO()); }
   function lvHistAll(){
     var hh = readJSON(store, LEAVE_HIST_KEY, null);
     hh = (hh && typeof hh === "object" && !Array.isArray(hh)) ? hh : {};
@@ -19922,7 +19944,16 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(a && Array.isArray(a.leaves)) a.leaves.forEach(function(e){ var d = e && e.data; if(d && /^\d{4}-\d{2}$/.test(d.month || "") && d.map && !hh[d.month]) hh[d.month] = d; });
     return hh;
   }
-  function lvMonthsList(){ var cur = monthKey(nowISO()), ks = Object.keys(lvHistAll()).filter(function(k){ return k < cur; }); ks.push(cur); return ks.sort(); }
+  function lvMonthsList(){
+    var cur = monthKey(nowISO()), p = cur.split("-"), start = new Date(+p[0], +p[1] - 1, 1), ks = Object.keys(lvHistAll()).filter(function(k){ return k < cur; });
+    for(var i = 0; i <= 12; i++){ var d = new Date(start.getFullYear(), start.getMonth() + i, 1), k = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); ks.push(k); }
+    return Array.from(new Set(ks)).sort();
+  }
+  function lvFutureMonthsList(){
+    var cur = monthKey(nowISO()), p = cur.split("-"), start = new Date(+p[0], +p[1] - 1, 1), ks = [];
+    for(var i = 0; i <= 12; i++){ var d = new Date(start.getFullYear(), start.getMonth() + i, 1); ks.push(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0")); }
+    return ks;
+  }
   function lvSvg(p){ return '<svg viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + "</svg>"; }
   // Shifts: Morning (sunrise), Midday (noon sun), Evening (sunset, until 10 PM), Late night (moon, after midnight)
   var LV_SHIFTS = [
@@ -19963,7 +19994,11 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     });
     return { month: thisMonth, map: map, shifts: shifts, at: at };
   }
-  function saveLeaves(d){ store.set(LEAVE_KEY, JSON.stringify(d)); tdRefresh(); }   // tdRefresh: the Task Control "Offline today" list follows the leaves
+  function saveLeaves(d){
+    if(d.month === monthKey(nowISO())) store.set(LEAVE_KEY, JSON.stringify(d));
+    else { var history = lvHistAll(); history[d.month] = d; store.set(LEAVE_HIST_KEY, JSON.stringify(history)); }
+    tdRefresh();   // tdRefresh: the Task Control "Offline today" list follows the leaves
+  }
 
   /* ----- DAILY LIMIT -----
      The most employees allowed on leave in ONE day, set by the Shift Manager on the Leaves calendar. It is kept per team
@@ -20041,7 +20076,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   }
   // The Manager can always put somebody on a day by hand; if that pushes the day past the limit, say so.
   function lvOverNote(ids, day){
-    var tm = lvTeamMap(), d = loadLeaves(), seen = {}, msg = "";
+    var tm = lvTeamMap(), d = loadLeaves(lvViewMonth || undefined), seen = {}, msg = "";
+    if(d.month !== monthKey(nowISO())) return;
     lvReqs = loadLvReqs();
     ids.forEach(function(id){
       var t = tm[id] || ""; if(seen[t]) return; seen[t] = true;
@@ -20108,13 +20144,13 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   }
   function toggleLeave(agentId, day){
     if(!currentUser || !isManager(currentUser) || lvPast()) return;
-    var d = loadLeaves(), list = (d.map[agentId] || []).slice(), i = list.indexOf(day);
+    var d = loadLeaves(lvViewMonth || undefined), list = (d.map[agentId] || []).slice(), i = list.indexOf(day);
     if(i >= 0){ list.splice(i, 1); delete d.shifts[agentId + ":" + day]; delete d.at[agentId + ":" + day]; } else{ list.push(day); d.shifts[agentId + ":" + day] = lvShift; d.at[agentId + ":" + day] = nowISO(); }
     list.sort(function(a, b){ return a - b; });
     if(list.length) d.map[agentId] = list; else delete d.map[agentId];
     saveLeaves(d);
     renderLeaveCal();
-    if(i < 0){ lvOverNote([agentId], day); covAfterLeave(agentId, day); }
+    if(i < 0){ lvOverNote([agentId], day); if(d.month === monthKey(nowISO())) covAfterLeave(agentId, day); }
     var again = $('#lvCal [data-lv-add="' + day + '"]');
     if(again && document.activeElement === document.body) again.focus();
   }
@@ -20136,7 +20172,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   function renderLeaveCal(){
     var cal = $("#lvCal");
     if(!cal) return;
-    var now = bizToday(), vm = lvPast() ? lvViewMonth : null;
+    var now = bizToday(), curMonth = monthKey(nowISO()), vm = lvViewMonth && lvViewMonth !== curMonth ? lvViewMonth : null;
     var y = vm ? +vm.slice(0, 4) : now.getFullYear(), m = vm ? +vm.slice(5, 7) - 1 : now.getMonth(), today = vm ? 0 : now.getDate();
     var total = new Date(y, m + 1, 0).getDate();
     var d = loadLeaves(vm || undefined), agents = lvSortedAgents();
@@ -20144,7 +20180,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     lvSel = lvSel.filter(function(id){ return byId[id]; });
     lvAssignColors(agents);
     renderLvReqWait();   // the "Waiting approval" bar above the calendar (drawn first so the calendar height fits what is left)
-    setText($("#lvMonthTitle"), new Date(y, m, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" }) + (vm || !isManager(currentUser) ? " (view only)" : ""));
+    setText($("#lvMonthTitle"), new Date(y, m, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" }) + (lvPast() || !isManager(currentUser) ? " (view only)" : ""));
     var lvKs = lvMonthsList(), lvAt = lvKs.indexOf(vm || monthKey(nowISO()));
     $("#lvPrev").disabled = lvAt <= 0; $("#lvNext").disabled = lvAt >= lvKs.length - 1;
 
@@ -20164,15 +20200,15 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       });
     });
     Object.keys(perDay).forEach(function(n){ perDay[n] = lvOrderOnDay(perDay[n], d, +n); });   // first to ask is listed first
-    var limTeam = lvLimitTeam(), limit = vm ? 0 : lvLimitFor(limTeam), tmMap = limit ? lvTeamMap() : null;
+    var isCurrentMonth = !lvViewMonth || lvViewMonth === curMonth, limTeam = lvLimitTeam(), limit = isCurrentMonth ? lvLimitFor(limTeam) : 0, tmMap = limit ? lvTeamMap() : null;
     lvSyncLimitUI(limTeam, limit);
-    var shutDays = lvClosedFor(limTeam);
+    var shutDays = isCurrentMonth ? lvClosedFor(limTeam) : [];
 
     // people WAITING for approval, per day (only this month: requests only exist for the current month). Skips anybody already on the calendar that day.
     var waitDay = {};
-    if(!vm && isManager(currentUser)){
+    if(isManager(currentUser)){
       lvWaitingList().forEach(function(r){
-        if(!byId[r.ownerId] || r.day > total || (d.map[r.ownerId] || []).indexOf(r.day) !== -1) return;
+        if(r.month !== (vm || curMonth) || !byId[r.ownerId] || r.day > total || (d.map[r.ownerId] || []).indexOf(r.day) !== -1) return;
         (waitDay[r.day] = waitDay[r.day] || []).push(r);
       });
     }
@@ -20216,6 +20252,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     cal.style.gridTemplateRows = "auto repeat(" + weeks + ", minmax(0, 1fr))";
     cal.innerHTML = html;
 
+    if(isManager(currentUser)) renderSwapMgr();
     fitLeaveCal();
   }
   // true when something inside the name box sticks out above or below it
@@ -20321,7 +20358,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   // One click on a day: everybody picked in the filter goes on leave that day. If they are all already on it, they come off.
   function assignDay(day){
     if(!currentUser || !isManager(currentUser)) return;
-    var d = loadLeaves(), ids = lvSel.slice();
+    var d = loadLeaves(lvViewMonth || undefined), ids = lvSel.slice();
     var allOn = ids.every(function(id){ return (d.map[id] || []).indexOf(day) !== -1 && d.shifts[id + ":" + day] === lvShift; });
     var added = [];
     ids.forEach(function(id){
@@ -20333,7 +20370,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     });
     saveLeaves(d);
     renderLeaveCal();
-    if(added.length){ lvOverNote(added, day); covAfterLeaves(added, day); }
+    if(added.length){ lvOverNote(added, day); if(d.month === monthKey(nowISO())) covAfterLeaves(added, day); }
     var again = $('#lvCal [data-lv-add="' + day + '"]');
     if(again && document.activeElement === document.body) again.focus();
   }
@@ -20352,7 +20389,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(!lvSel.length){ toast("Choose an employee from the filter first."); $("#lvAgent .ms-btn").focus(); return; }
     assignDay(parseInt(cell.getAttribute("data-lv-add"), 10));
   });
-  $("#lvPrev").addEventListener("click", function(){ var ks = lvMonthsList(), at = ks.indexOf(lvViewMonth || monthKey(nowISO())); if(at > 0){ lvViewMonth = ks[at - 1]; renderLeaveCal(); } });
+  $("#lvPrev").addEventListener("click", function(){ var ks = lvMonthsList(), at = ks.indexOf(lvViewMonth || monthKey(nowISO())); if(at > 0){ lvViewMonth = ks[at - 1] === monthKey(nowISO()) ? null : ks[at - 1]; renderLeaveCal(); } });
   $("#lvNext").addEventListener("click", function(){ var ks = lvMonthsList(), at = ks.indexOf(lvViewMonth || monthKey(nowISO())); if(at >= 0 && at < ks.length - 1){ lvViewMonth = ks[at + 1] === monthKey(nowISO()) ? null : ks[at + 1]; renderLeaveCal(); } });
   $("#lvCal").addEventListener("keydown", function(e){
     if((e.key === "Enter" || e.key === " ") && e.target.hasAttribute && e.target.hasAttribute("data-lv-add")){
@@ -20747,15 +20784,16 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     // this browser, last month's requests are actually swept out of storage too (see purgeOldPermissions()).
     var thisMonth = monthKey(nowISO()), thisCycle = permCycleKey(nowISO());
     var list = myPermissions().filter(function(p){ return permCycleKey(p.createdAt) === thisCycle; });
-    var lvList = myLvReqs().filter(function(r){ return r.month === thisMonth; });
+    var lvList = myLvReqs().filter(function(r){ return r.month >= thisMonth; });
     var totalMine = list.length + lvList.length;
-    $("#permLogMeta").textContent = "This month's requests" + (totalMine ? " · " + plural(totalMine, "request") : "");
+    $("#permLogMeta").textContent = "This month and future requests" + (totalMine ? " · " + plural(totalMine, "request") : "");
     // permissions and leave requests share one log, newest first
     var entries = list.map(function(p){ return { at: p.createdAt, html: permLogItemHTML(p, today) }; })
       .concat(lvList.map(function(r){ return { at: r.createdAt, html: lvReqLogItemHTML(r) }; }))
       .sort(function(a, b){ return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
     setHtmlIfChanged($("#permLog"), entries.length ? entries.map(function(x){ return x.html; }).join("") : '<li><span class="perm-empty">No requests yet this month. Pick Permission or Leave, fill it in, then send it.</span></li>');
     renderLeaveReqForm();
+    renderPsSwap();
   }
   function permLogItemHTML(p, today){
     var st = permStatusInfo(p.status);
@@ -21248,7 +21286,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   };
   var lvReqs = [];
   var reqKind = "permission";                       // which form the agent sees: permission | leave
-  var lvReqPickedShift = null, lvReqPickedDay = null;
+  var lvReqPickedShift = null, lvReqPickedDay = null, lvReqMonth = monthKey(nowISO());
   var lvReqPurgedMonth = null;
 
   function lvReqStatusInfo(k){ return has(LVREQ_STATUS, k) ? LVREQ_STATUS[k] : { label: String(k || "Unknown"), cls: "status-pending" }; }
@@ -21271,37 +21309,21 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     return lvReqs.filter(function(r){ return currentUser && r.ownerId === currentUser.id; })
       .sort(function(a, b){ return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0; });
   }
-  // every pending leave request of the current month, oldest first (what the Manager's "Waiting approval" bar shows)
+  // Upcoming pending leave requests, oldest first (the selected month is shown in the Manager's waiting panel).
   function lvWaitingList(){
-    var thisMonth = monthKey(nowISO());
-    return lvReqs.filter(function(r){ return r.status === "pending" && r.month === thisMonth && inScopeId(r.ownerId); })
+    var today = dayKey(nowISO());
+    return lvReqs.filter(function(r){ return r.status === "pending" && r.month + "-" + String(r.day).padStart(2, "0") >= today && inScopeId(r.ownerId); })
       .sort(function(a, b){ return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0; });
   }
   function lvReqDayLabel(r){   // "Wed, 14"
     var pp = String(r.month).split("-"), d = new Date(+pp[0], (+pp[1]) - 1, r.day);
-    return (isNaN(d.getTime()) ? "" : LV_WD[d.getDay()] + ", ") + r.day;
+    return isNaN(d.getTime()) ? String(r.day) : d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
   }
   function lvReqShiftText(k){ return has(LV_SH_BY, k) ? LV_SH_BY[k].label : ""; }
 
   function purgeOldLvReqs(){
-    var thisMonth = monthKey(nowISO());
-    if(lvReqPurgedMonth === thisMonth) return;
-    lvReqPurgedMonth = thisMonth;
-    var changed = false;
-    withLvReqs(function(){
-      var kept = lvReqs.filter(function(r){ return r.month === thisMonth; });
-      changed = kept.length !== lvReqs.length;
-      if(changed) archivePush("leaveRequests", lvReqs.filter(function(r){ return r.month !== thisMonth; }));   // kept, not thrown away
-      lvReqs = kept;
-    });
-    if(changed && currentUser){
-      renderHome(); renderNotif();
-      if(!$("#dashPermission").hidden) renderPermission();
-      if(isManager(currentUser)){
-        if(!$("#dashManager").hidden) renderMgrPermissions(agentsList());
-        if(!$("#mgrSecLeaveCal").hidden) renderLeaveCal();
-      }
-    }
+    // Future requests must survive the month transition. Decisions remain in the shared request history.
+    lvReqPurgedMonth = monthKey(nowISO());
   }
 
   /* ----- agent: the log line of one leave request (shares "My requests" with permissions) ----- */
@@ -21336,11 +21358,15 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     }).join("");
     syncRadioGroup($("#lvReqShiftSeg"));
 
-    var now = bizToday(), y = now.getFullYear(), m = now.getMonth(), today = now.getDate(), total = new Date(y, m + 1, 0).getDate();
-    var thisMonth = monthKey(nowISO());
-    setText($("#lvReqMonth"), now.toLocaleDateString("en-US", { month: "long", year: "numeric" }));
-    var lvData = loadLeaves(), off = lvData.map[currentUser.id] || [], asked = {};
-    var myTeam = teamOf(currentUser), limit = lvLimitFor(myTeam), tm = null, shut = lvClosedFor(myTeam);
+    var todayIso = dayKey(nowISO()), futureMonths = lvFutureMonthsList();
+    if(futureMonths.indexOf(lvReqMonth) < 0) lvReqMonth = futureMonths[0];
+    var thisMonth = monthKey(lvReqMonth), pp = thisMonth.split("-"), y = +pp[0], m = +pp[1] - 1;
+    var total = new Date(y, m + 1, 0).getDate(), isCurrentMonth = thisMonth === monthKey(nowISO());
+    setText($("#lvReqMonth"), new Date(y, m, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" }));
+    var reqMonths = futureMonths, reqAt = reqMonths.indexOf(thisMonth);
+    $("#lvReqPrev").disabled = reqAt <= 0; $("#lvReqNext").disabled = reqAt < 0 || reqAt >= reqMonths.length - 1;
+    var lvData = loadLeaves(thisMonth), off = lvData.map[currentUser.id] || [], asked = {};
+    var myTeam = teamOf(currentUser), limit = isCurrentMonth ? lvLimitFor(myTeam) : 0, tm = null, shut = isCurrentMonth ? lvClosedFor(myTeam) : [];
     if(limit){ lvReqs = loadLvReqs(); tm = lvTeamMap(); }   // the daily limit counts the freshest requests
     myLvReqs().forEach(function(r){ if(r.status === "pending" && r.month === thisMonth) asked[r.day] = true; });
     var free = 0;
@@ -21348,14 +21374,14 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     for(var i = 0; i < 7; i++) html += '<div class="lvreq-wd" aria-hidden="true">' + LV_WD[(LV_WEEK_START + i) % 7] + "</div>";
     for(var b = 0; b < lead; b++) html += '<span class="lvreq-blank" aria-hidden="true"></span>';
     for(var day = 1; day <= total; day++){
-      var past = day < today, taken = off.indexOf(day) !== -1, wait = !!asked[day];
+      var dateIso = thisMonth + "-" + String(day).padStart(2, "0"), past = dateIso < todayIso, taken = off.indexOf(day) !== -1, wait = !!asked[day];
       var shutDay = !past && !taken && !wait && shut.indexOf(day) !== -1;   // the Manager switched this day off
       var full = !!limit && !past && !taken && !wait && !shutDay && lvDayCount(day, myTeam, tm, lvData, lvReqs) >= limit;   // daily limit reached
       var blocked = past || taken || wait || shutDay || full;
       if(!blocked) free++;
       if(blocked && lvReqPickedDay === day) lvReqPickedDay = null;   // can't keep a day that is no longer available
       var on = day === lvReqPickedDay;
-      html += '<button type="button" class="lvreq-d' + (on ? " on" : "") + (day === today ? " today" : "") + (taken ? " taken" : "") + (wait ? " asked" : "") + (full ? " full" : "") + (shutDay ? " shut" : "") +
+      html += '<button type="button" class="lvreq-d' + (on ? " on" : "") + (dateIso === todayIso ? " today" : "") + (taken ? " taken" : "") + (wait ? " asked" : "") + (full ? " full" : "") + (shutDay ? " shut" : "") +
         '" data-lvreq-day="' + day + '" aria-pressed="' + on + '"' + (blocked ? " disabled" : "") +
         (taken ? ' title="You are already on leave this day"' : wait ? ' title="A request for this day is already waiting"' : shutDay ? ' title="This day is closed: your Shift Manager is not taking leave requests for it"' : full ? ' title="This day is full: the daily limit (' + limit + ') is reached"' : "") + ">" + day + (shutDay ? "<small>Closed</small>" : full ? "<small>Full</small>" : "") + "</button>";
     }
@@ -21368,21 +21394,21 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     $("#lvReqSendBtn").disabled = !lvReqPickedShift || !lvReqPickedDay;
     $("#lvReqHint").textContent = !free
       ? "There are no days left to ask for this month."
-      : "Pick your shift and one day. Once your Shift Manager approves it, you appear on the Leaves calendar for that day." +
+      : "Pick a shift and any future date. Once your Shift Manager approves it, you appear on the Leaves calendar for that day." +
         (limit ? " Each day takes up to " + limit + (limit === 1 ? " employee" : " employees") + " — days marked Full are closed." : "") + (shut.length ? " Days marked Closed are not taking requests." : "");
   }
 
   function sendLeaveReq(){
     if(!currentUser || !lvReqPickedShift || !lvReqPickedDay) return;
-    var shift = lvReqPickedShift, day = lvReqPickedDay, now = bizToday(), thisMonth = monthKey(nowISO()), blocked = "", fullLimit = 0;
-    if(day < now.getDate()) blocked = "past";
-    else if((loadLeaves().map[currentUser.id] || []).indexOf(day) !== -1) blocked = "off";
+    var shift = lvReqPickedShift, day = lvReqPickedDay, thisMonth = monthKey(lvReqMonth), dateIso = thisMonth + "-" + String(day).padStart(2, "0"), blocked = "", fullLimit = 0;
+    if(dateIso < dayKey(nowISO())) blocked = "past";
+    else if((loadLeaves(thisMonth).map[currentUser.id] || []).indexOf(day) !== -1) blocked = "off";
     var made = null;
     withLvReqs(function(){
       if(blocked) return;
-      if(lvReqs.some(function(r){ return r.ownerId === currentUser.id && r.day === day && r.month === thisMonth && r.status === "pending"; })){ blocked = "dup"; return; }
-      if(lvClosedFor(teamOf(currentUser)).indexOf(day) !== -1){ blocked = "closed"; return; }   // the Manager closed this day a moment ago
-      var lim = lvLimitFor(teamOf(currentUser));   // somebody else may have taken the last place a moment ago
+      if(lvReqs.some(function(r){ return r.ownerId === currentUser.id && r.day === day && r.month === thisMonth && ["pending", "approved"].indexOf(r.status) >= 0; })){ blocked = "dup"; return; }
+      if(thisMonth === monthKey(nowISO()) && lvClosedFor(teamOf(currentUser)).indexOf(day) !== -1){ blocked = "closed"; return; }   // the Manager closed this day a moment ago
+      var lim = thisMonth === monthKey(nowISO()) ? lvLimitFor(teamOf(currentUser)) : 0;   // daily limits are configured for the current month
       if(lim && lvDayCount(day, teamOf(currentUser), lvTeamMap(), loadLeaves(), lvReqs) >= lim){ blocked = "full"; fullLimit = lim; return; }
       made = { id: uid(), ownerId: currentUser.id, ownerName: currentUser.name, shift: shift, day: day, month: thisMonth,
         status: "pending", createdAt: nowISO(), decidedBy: null, decidedByName: null, decidedAt: null };
@@ -21426,6 +21452,14 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     lvReqPickedShift = lvReqPickedShift === k ? null : k;   // click again = un-select
     renderLeaveReqForm();
   });
+  $("#lvReqPrev").addEventListener("click", function(){
+    var months = lvFutureMonthsList(), at = months.indexOf(lvReqMonth);
+    if(at > 0){ lvReqMonth = months[at - 1]; lvReqPickedDay = null; renderLeaveReqForm(); }
+  });
+  $("#lvReqNext").addEventListener("click", function(){
+    var months = lvFutureMonthsList(), at = months.indexOf(lvReqMonth);
+    if(at >= 0 && at < months.length - 1){ lvReqMonth = months[at + 1]; lvReqPickedDay = null; renderLeaveReqForm(); }
+  });
   $("#lvReqDays").addEventListener("click", function(e){
     var b = e.target.closest("[data-lvreq-day]");
     if(!b || b.disabled) return;
@@ -21464,10 +21498,10 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   }
   function mgrDecideLeaveReq(id, approve){
     if(!canDecideLeaveReq()) return;
-    var req = null, thisMonth = monthKey(nowISO());
+    var req = null;
     withLvReqs(function(){
       lvReqs.forEach(function(r){
-        if(r.id === id && r.status === "pending" && r.month === thisMonth){
+        if(r.id === id && r.status === "pending" && r.month + "-" + String(r.day).padStart(2, "0") >= dayKey(nowISO())){
           r.status = approve ? "approved" : "rejected";
           r.decidedBy = currentUser.id; r.decidedByName = currentUser.name; r.decidedAt = nowISO();
           req = r;
@@ -21478,14 +21512,14 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     var who = (agentsList().filter(function(a){ return a.id === req.ownerId; })[0] || {}).name || req.ownerName || "The employee";
     if(approve){
       // goes down into the calendar: the agent is now on leave that day, with the shift they asked for
-      var d = loadLeaves(), list = (d.map[req.ownerId] || []).slice();
+      var d = loadLeaves(req.month), list = (d.map[req.ownerId] || []).slice();
       var lvFresh = list.indexOf(req.day) < 0;
       if(list.indexOf(req.day) < 0){ list.push(req.day); d.at[req.ownerId + ":" + req.day] = req.createdAt; }   // listed by when they ASKED
       list.sort(function(a, b){ return a - b; });
       d.map[req.ownerId] = list;
       d.shifts[req.ownerId + ":" + req.day] = req.shift;
       saveLeaves(d);
-      if(lvFresh) covAfterLeave(req.ownerId, req.day);
+      if(lvFresh && req.month === monthKey(nowISO())) covAfterLeave(req.ownerId, req.day);
     }
     renderLeaveCal();
     renderMgrPermissions(agentsList());
@@ -25582,7 +25616,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     return shown;
   }
   function apiSafe(fn){ try{ if(typeof fn === "function") fn(); }catch(e){} }
-  var apiStateKeys = ["up_leaves", "up_leaves_hist", "up_leave_requests", "up_leave_limit", "up_leave_closed", "up_permissions", "up_archive",
+  var apiStateKeys = ["up_leaves", "up_leaves_hist", "up_leave_requests", "up_swaps", "up_leave_limit", "up_leave_closed", "up_permissions", "up_archive",
     "up_notes", "up_errors", "up_err_categories", "up_err_seq", "up_evaluations", "up_kpi_template"];
   var reviewStateKeys = ["up_notes", "up_errors", "up_err_categories", "up_err_seq", "up_evaluations", "up_kpi_template"];
   var apiStateQueue = {}, apiStateBusy = {}, apiStateUserKey = "up_api_workforce_user";

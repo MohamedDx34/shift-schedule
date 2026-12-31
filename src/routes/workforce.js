@@ -9,6 +9,7 @@ const STATE_KEYS = new Set([
   'up_leaves',
   'up_leaves_hist',
   'up_leave_requests',
+  'up_swaps',
   'up_leave_limit',
   'up_leave_closed',
   'up_permissions',
@@ -46,7 +47,7 @@ function parseValue(value, fallback) {
 }
 
 function validateState(key, value) {
-  const expectedArray = ['up_leave_requests', 'up_permissions', 'up_notes', 'up_errors', 'up_err_categories'].includes(key);
+  const expectedArray = ['up_leave_requests', 'up_swaps', 'up_permissions', 'up_notes', 'up_errors', 'up_err_categories'].includes(key);
   const expectedNumber = key === 'up_err_seq';
   if (expectedArray ? !Array.isArray(value) : !isRecord(value)) {
     if (expectedNumber && Number.isSafeInteger(value) && value >= 0) return value;
@@ -150,6 +151,10 @@ function filterState(key, value, scope, user) {
       const filtered = filterCalendar(record, scope.agentIds);
       return filtered ? [[month, filtered]] : [];
     }));
+  }
+  if (key === 'up_swaps') {
+    return Array.isArray(value) ? value.filter((row) => row && [row.ownerId, row.aId, row.bId]
+      .some((id) => scope.agentIds.has(String(id)))) : [];
   }
   if (key === 'up_leave_requests' || key === 'up_permissions') {
     return Array.isArray(value) ? value.filter((row) => row && scope.agentIds.has(String(row.ownerId))) : [];
@@ -338,6 +343,16 @@ function isIsoDate(value) {
 
 function validNewRow(key, row, scope, user, existing) {
   if (!row || typeof row.id !== 'string' || !row.id || !ownerId(row) || !isIsoDate(row.createdAt)) return false;
+  if (key === 'up_swaps') {
+    const valid = typeof row.aId === 'string' && typeof row.bId === 'string' && row.aId !== row.bId
+      && row.aId === row.ownerId
+      && row.byId === row.ownerId && typeof row.date === 'string' && validDate(row.date)
+      && [...SHIFT_KEYS, 'off'].includes(row.aShift) && [...SHIFT_KEYS, 'off'].includes(row.bShift)
+      && STATUS_KEYS.has(row.status) && scope.agentIds.has(row.aId) && scope.agentIds.has(row.bId);
+    if (!valid || user.role !== 'Agent' || row.ownerId !== String(user.id) || row.status !== 'pending') return false;
+    return !existing.some((item) => item.status === 'pending' && item.date === row.date
+      && [item.aId, item.bId].some((id) => [row.aId, row.bId].includes(id)));
+  }
   if (key === 'up_leave_requests') {
     const date = `${row.month}-${String(row.day).padStart(2, '0')}`;
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(row.month || '') || !Number.isInteger(row.day) || row.day < 1 || row.day > 31
@@ -612,7 +627,7 @@ module.exports = function workforceRoutes({ db }) {
         || (['up_evaluations', 'up_kpi_template'].includes(key) && isManager(req.user));
       if (!allowed) throw E.forbidden('You do not have permission to update this shared record.');
     }
-    const managerOnly = !['up_leave_requests', 'up_permissions'].includes(key);
+    const managerOnly = !['up_leave_requests', 'up_swaps', 'up_permissions'].includes(key);
     if (!REVIEW_KEYS.has(key) && managerOnly && !isManager(req.user)) throw E.forbidden('Only a Manager or Admin can update workforce settings.');
     const scope = await getScope(db, req.user);
     const dbKey = DB_PREFIX + key;
@@ -638,7 +653,7 @@ module.exports = function workforceRoutes({ db }) {
           : null;
         const next = REVIEW_KEYS.has(key)
           ? mergeReviewState(key, current ?? (Array.isArray(value) ? [] : {}), base, value, scope, req.user)
-          : ['up_leave_requests', 'up_permissions'].includes(key)
+          : ['up_leave_requests', 'up_swaps', 'up_permissions'].includes(key)
             ? mergeRows(key, current, value, scope, req.user)
             : mergeScopedObject(key, current, value, scope, req.user);
         await tx.run('UPDATE settings SET value = ?, updated_at = ? WHERE key = ?', JSON.stringify(next), now, dbKey);
@@ -658,7 +673,7 @@ module.exports = function workforceRoutes({ db }) {
           : null;
         const next = REVIEW_KEYS.has(key)
           ? mergeReviewState(key, current ?? (Array.isArray(value) ? [] : {}), base, value, scope, req.user)
-          : ['up_leave_requests', 'up_permissions'].includes(key)
+          : ['up_leave_requests', 'up_swaps', 'up_permissions'].includes(key)
             ? mergeRows(key, current, value, scope, req.user)
             : mergeScopedObject(key, current, value, scope, req.user);
         Q.run(db, `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
