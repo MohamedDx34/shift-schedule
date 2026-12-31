@@ -348,7 +348,8 @@ function validNewRow(key, row, scope, user, existing) {
       && row.aId === row.ownerId
       && row.byId === row.ownerId && typeof row.date === 'string' && validDate(row.date)
       && [...SHIFT_KEYS, 'off'].includes(row.aShift) && [...SHIFT_KEYS, 'off'].includes(row.bShift)
-      && STATUS_KEYS.has(row.status) && scope.agentIds.has(row.aId) && scope.agentIds.has(row.bId);
+      && STATUS_KEYS.has(row.status) && (scope.swapAgentIds || scope.agentIds).has(row.aId)
+      && (scope.swapAgentIds || scope.agentIds).has(row.bId);
     if (!valid || user.role !== 'Agent' || row.ownerId !== String(user.id) || row.status !== 'pending') return false;
     return !existing.some((item) => item.status === 'pending' && item.date === row.date
       && [item.aId, item.bId].some((id) => [row.aId, row.bId].includes(id)));
@@ -532,18 +533,24 @@ async function getScope(db, user) {
     return {
       ids: new Set(users.map((row) => String(row.id))),
       agentIds: new Set(agents.map((row) => String(row.id))),
+      swapAgentIds: new Set(agents.map((row) => String(row.id))),
       teamIds: new Set([...teams.map((row) => String(row.id)), ...(hasUnassigned ? [''] : [])]),
     };
   }
   const teamKey = user.team_id == null ? '' : String(user.team_id);
   const ids = new Set([String(user.id)]);
   const agentIds = new Set();
+  const swapAgentIds = new Set();
   if (isManager(user)) {
     const agents = await Q.all(db, "SELECT id FROM users WHERE role = 'Agent' AND team_id IS ?", user.team_id ?? null);
-    agents.forEach((row) => { ids.add(String(row.id)); agentIds.add(String(row.id)); });
+    agents.forEach((row) => { ids.add(String(row.id)); agentIds.add(String(row.id)); swapAgentIds.add(String(row.id)); });
   }
-  if (user.role === 'Agent') agentIds.add(String(user.id));
-  return { ids, agentIds, teamIds: new Set([teamKey]) };
+  if (user.role === 'Agent') {
+    agentIds.add(String(user.id));
+    const teammates = await Q.all(db, "SELECT id FROM users WHERE role = 'Agent' AND team_id IS ?", user.team_id ?? null);
+    teammates.forEach((row) => swapAgentIds.add(String(row.id)));
+  }
+  return { ids, agentIds, swapAgentIds, teamIds: new Set([teamKey]) };
 }
 
 async function readLegacyLeaves(db, scope) {
