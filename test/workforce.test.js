@@ -68,7 +68,7 @@ describe('shared workforce state', () => {
     assert.deepEqual(otherTeamView.data.state.up_leave_requests, []);
   });
 
-  it('lets a Manager decide a team request without overwriting another team calendar', async () => {
+  it('keeps leave decisions reserved for the designated account', async () => {
     await admin.put('/api/workforce/state/up_leaves', {
       value: { month: '2026-12', map: { 'EMP-2001': [20], 'EMP-2002': [21] }, shifts: {}, at: {} },
     });
@@ -93,7 +93,7 @@ describe('shared workforce state', () => {
         status: 'approved', createdAt: '2026-12-18T00:00:00.000Z', decidedBy: 'EMP-1002',
         decidedByName: 'North Manager', decidedAt: '2026-12-18T00:01:00.000Z' }],
     });
-    assert.equal(decision.data.value[0].status, 'approved');
+    assert.equal(decision.data.value[0].status, 'pending');
   });
 
   it('merges archived requests by their nested owner without losing other teams', async () => {
