@@ -2,6 +2,7 @@
 const express = require('express');
 const { E } = require('../errors');
 const V = require('../validate');
+const S = require('../security');
 const { requireAuth, requireManager, requireAdmin } = require('../middleware');
 const { audit } = require('../audit');
 const { nowISO, effectiveRole, publicUser, isManager, isAdmin, isShiftManager, sameTeam } = require('../util');
@@ -119,6 +120,33 @@ module.exports = function usersRoutes({ db, cfg }) {
     if (set.role) notes.push(`role → ${set.role}`);
     await audit(db, req, 'Account edited', `${after.name} (${after.id})${notes.length ? ' · ' + notes.join(', ') : ''}`);
     res.json({ user: full(after) });
+  });
+
+  r.post('/:id/reset-password', requireAdmin, async (req, res) => {
+    const target = await byId(V.upper(req.params.id));
+    if (!target) throw E.notFound('That account no longer exists.');
+    if (target.id === req.user.id) throw E.forbidden("You can't reset the signed-in Admin password from this endpoint.");
+    if (isAdmin(target)) throw E.forbidden("Use the account settings flow to change the Admin password.");
+
+    const password = V.str(req.body && req.body.password);
+    if (password.length < 8) throw E.validation({ password: V.MSG.ePassShort });
+    if (password.length > S.MAX_PASSWORD) throw E.validation({ password: V.MSG.ePassLong });
+
+    const hash = await S.hashPassword(password);
+    if (db.kind === 'postgres') {
+      await db.transaction(async (tx) => {
+        await tx.run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', hash, nowISO(), target.id);
+        await tx.run('DELETE FROM sessions WHERE user_id = ?', target.id);
+        await tx.run('DELETE FROM login_attempts WHERE key IN (?, ?)', `login:${target.id}`, `pw:${target.id}`);
+      });
+    } else db.transaction(() => {
+      db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(hash, nowISO(), target.id);
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+      db.prepare('DELETE FROM login_attempts WHERE key IN (?, ?)').run(`login:${target.id}`, `pw:${target.id}`);
+    })();
+
+    await audit(db, req, 'Password reset', `${target.name} (${target.id})`);
+    res.json({ ok: true });
   });
 
   r.delete('/:id', requireAdmin, async (req, res) => {

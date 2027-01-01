@@ -423,6 +423,20 @@ describe('managing accounts', () => {
     assert.equal((await mona.del('/api/teams/1')).status, 403);
   });
 
+  it('only the Admin resets employee passwords and signs them out everywhere', async () => {
+    const agentPhone = fresh(), agentLaptop = fresh();
+    await agentPhone.login('EMP-1111', PW);
+    await agentLaptop.login('EMP-1111', PW);
+
+    assert.equal((await mona.post('/api/users/EMP-1111/reset-password', { password: 'NewPassw0rd' })).status, 403);
+    assert.equal((await admin.post('/api/users/EMP-1111/reset-password', { password: 'short' })).data.error.fields.password, 'Password must be at least 8 characters.');
+    assert.equal((await admin.post('/api/users/EMP-1111/reset-password', { password: 'NewPassw0rd' })).status, 200);
+    assert.equal((await agentPhone.get('/api/auth/session')).data.user, null);
+    assert.equal((await agentLaptop.post('/api/auth/login', { id: 'EMP-1111', password: PW })).data.error.code, 'bad_credentials');
+    await fresh().login('EMP-1111', 'NewPassw0rd');
+    await admin.post('/api/users/EMP-1111/reset-password', { password: PW });
+  });
+
   it('only the Admin deletes accounts, never themselves or the Admin; the orders are kept', async () => {
     assert.equal((await mona.del('/api/users/EMP-2222')).status, 403);
     assert.equal((await admin.del('/api/users/EMP-9000')).status, 403);
