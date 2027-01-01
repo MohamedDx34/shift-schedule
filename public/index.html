@@ -25677,6 +25677,12 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     if(["up_errors", "up_err_categories", "up_err_seq"].indexOf(key) >= 0) return isManager(user) || isShiftManager(user);
     return ["up_evaluations", "up_kpi_template"].indexOf(key) >= 0 && isManager(user);
   }
+  function workforceStateWritable(key, user){
+    if(!user) return false;
+    if(reviewStateKeys.indexOf(key) >= 0) return reviewStateWritable(key, user);
+    if(["up_leave_requests", "up_swaps", "up_permissions"].indexOf(key) >= 0) return true;
+    return isManager(user);
+  }
   function emptySharedValue(key){
     return ["up_notes", "up_errors", "up_err_categories"].indexOf(key) >= 0 ? [] : key === "up_err_seq" ? 0 : {};
   }
@@ -25800,6 +25806,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
 
   function queueSharedStateSave(key, raw, base){
     if(!API.enabled || !API.user || apiStateKeys.indexOf(key) < 0) return;
+    if(!workforceStateWritable(key, API.user)) return;
     var value;
     try{ value = JSON.parse(raw); }
     catch(e){ toast("A shared workforce update could not be saved because its data is invalid."); return; }
