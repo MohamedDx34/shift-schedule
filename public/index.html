@@ -18236,6 +18236,16 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
   // ---------- Weekly attendance schedule: asked once on first sign-in, collected for the Manager in Employee Accounts > Attendance ----------
   var ATT_KEY = "up_attendance";
   var ATT_DAYS = [["sat","Sat"],["sun","Sun"],["mon","Mon"],["tue","Tue"],["wed","Wed"],["thu","Thu"],["fri","Fri"]];
+  function swDow(iso){
+    var p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    if(!p) return "";
+    var y = +p[1], m = +p[2], d = +p[3];
+    var date = new Date(y, m - 1, d);
+    if(date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) return "";
+    var jsDow = date.getDay();
+    var attIndex = (jsDow + 1) % 7;
+    return ATT_DAYS[attIndex] ? ATT_DAYS[attIndex][0] : "";
+  }
   var attTarget = null, attDraft = {}, attForced = false;
   var attTeamSel = "__all";   // the team shown in Attendance: "__all" | "__none" (people without a team) | a team id
   function loadAtt(){ var m = readJSON(store, ATT_KEY, {}); return m && typeof m === "object" && !Array.isArray(m) ? m : {}; }
