@@ -68,6 +68,36 @@ describe('shared workforce state', () => {
     assert.deepEqual(otherTeamView.data.state.up_leave_requests, []);
   });
 
+  it('hides review sender identities from employees while retaining them for managers', async () => {
+    await manager.put('/api/workforce/state/up_errors', {
+      value: [{ id: 'err-north', agentId: 'EMP-2001', byId: 'EMP-1002', byName: 'North Manager', note: 'Late arrival' }],
+    });
+    await manager.put('/api/workforce/state/up_evaluations', {
+      value: {
+        '2026-12': {
+          'EMP-2001': {
+            updatedById: 'EMP-1002',
+            updatedByName: 'North Manager',
+            sent: { byId: 'EMP-1002', byName: 'North Manager', got: 8, possible: 10 },
+          },
+        },
+      },
+    });
+
+    const employeeState = (await agent.get('/api/workforce/state')).data.state;
+    assert.equal(employeeState.up_errors[0].note, 'Late arrival');
+    assert.equal(Object.hasOwn(employeeState.up_errors[0], 'byId'), false);
+    assert.equal(Object.hasOwn(employeeState.up_errors[0], 'byName'), false);
+    assert.equal(Object.hasOwn(employeeState.up_evaluations['2026-12']['EMP-2001'], 'updatedById'), false);
+    assert.equal(Object.hasOwn(employeeState.up_evaluations['2026-12']['EMP-2001'], 'updatedByName'), false);
+    assert.equal(Object.hasOwn(employeeState.up_evaluations['2026-12']['EMP-2001'].sent, 'byId'), false);
+    assert.equal(Object.hasOwn(employeeState.up_evaluations['2026-12']['EMP-2001'].sent, 'byName'), false);
+
+    const managerState = (await manager.get('/api/workforce/state')).data.state;
+    assert.equal(managerState.up_errors[0].byName, 'North Manager');
+    assert.equal(managerState.up_evaluations['2026-12']['EMP-2001'].sent.byName, 'North Manager');
+  });
+
   it('keeps leave decisions reserved for the designated account', async () => {
     await admin.put('/api/workforce/state/up_leaves', {
       value: { month: '2026-12', map: { 'EMP-2001': [20], 'EMP-2002': [21] }, shifts: {}, at: {} },

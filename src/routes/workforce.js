@@ -127,7 +127,10 @@ function filterState(key, value, scope, user) {
       || (row.toId === '*all*' && Array.isArray(row.toIds) && row.toIds.includes(user.id))));
   }
   if (key === 'up_errors') {
-    return Array.isArray(value) ? value.filter((row) => row && scope.agentIds.has(String(row.agentId))) : [];
+    const rows = Array.isArray(value) ? value.filter((row) => row && scope.agentIds.has(String(row.agentId))) : [];
+    return user.role === 'Agent'
+      ? rows.map(({ byId, byName, ...row }) => row)
+      : rows;
   }
   if (key === 'up_err_categories') return isManager(user) || isShiftManager(user) ? value : [];
   if (key === 'up_err_seq') return isManager(user) || isShiftManager(user) ? value : 0;
@@ -140,6 +143,19 @@ function filterState(key, value, scope, user) {
         if (!scope.agentIds.has(id) || !isRecord(record)) return false;
         return user.role !== 'Agent' || (id === user.id && isRecord(record.sent));
       }));
+      if (user.role === 'Agent') {
+        Object.keys(visible).forEach((id) => {
+          const record = { ...visible[id] };
+          delete record.updatedById;
+          delete record.updatedByName;
+          if (isRecord(record.sent)) {
+            record.sent = { ...record.sent };
+            delete record.sent.byId;
+            delete record.sent.byName;
+          }
+          visible[id] = record;
+        });
+      }
       if (Object.keys(visible).length) result[month] = visible;
     }
     return result;

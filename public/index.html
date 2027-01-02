@@ -1827,6 +1827,14 @@ textarea[aria-invalid="true"]{border-color:var(--danger);background:var(--danger
 .myev-count:empty{display:none}
 #myErrList{display:flex;flex-direction:column;gap:16px}
 #myErrList[hidden]{display:none}
+.my-review-inbox{margin:0 0 20px}
+.my-review-inbox h2{margin:0 0 12px;font-size:var(--fs-lg)}
+.my-review-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;align-items:start}
+.my-review-card{width:100%;font:inherit;color:inherit;text-align:start;cursor:pointer}
+.my-review-card:focus-visible{outline:0;box-shadow:var(--focus)}
+.my-review-title{margin:0;font-size:var(--fs-md);font-weight:700;color:var(--ink-900)}
+.my-review-copy{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.my-review-foot{margin-top:auto;font-size:var(--fs-sm);color:var(--ink-500)}
 .myerr-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .myerr-stat{display:flex;flex-direction:column;gap:4px;padding:14px 16px;border-radius:var(--r-md);background:var(--surface-sunken)}
 .myerr-stat b{font-size:var(--fs-xl);font-variant-numeric:tabular-nums}
@@ -6439,6 +6447,11 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
       <!-- The "Welcome back" banner no longer sits here: it is now a pop-up notification (#welcomeNote, next to the toast at the
            bottom of the page) that appears once after sign-in and then goes away by itself. -->
 
+      <section class="my-review-inbox" id="myReviewInbox" aria-label="Your latest evaluation and mistakes" hidden>
+        <h2>Updates for you</h2>
+        <div class="my-review-grid" id="myReviewCards"></div>
+      </section>
+
       <div class="dash-grid" id="homeDashGrid">
 
 
@@ -10635,6 +10648,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     var first = currentUser.name.trim().split(/\s+/)[0];
     $("#heroTitle").textContent = "Welcome back, " + first;
     notesStat();
+    renderMyReviewCards();
     tdStat();
     var breakPhrase = breakState && breakState.active ? "you're currently on a break"
       : breakState && breakState.pending ? "your break request is awaiting approval"
@@ -14869,6 +14883,46 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     out.sort(function(a, b){ return a.month < b.month ? 1 : -1; });
     return out;
   }
+  function renderMyReviewCards(){
+    var inbox = $("#myReviewInbox"), cards = $("#myReviewCards");
+    if(!inbox || !cards) return;
+    if(!currentUser || currentUser.role !== "Agent"){
+      inbox.hidden = true;
+      cards.innerHTML = "";
+      return;
+    }
+    var sent = evalSentFor(currentUser.id).sort(function(a, b){
+      return (Number(b.sent.at) || 0) - (Number(a.sent.at) || 0);
+    })[0];
+    var errors = errsFor(currentUser.id), latestError = errors[0];
+    var items = [];
+    if(sent){
+      var score = (Number(sent.sent.got) || 0) + " / " + (Number(sent.sent.possible) || 0);
+      items.push('<button class="nt-card nt-self my-review-card" type="button" data-review-tab="eval">' +
+        '<div class="nt-meta"><span class="nt-chip">Evaluation</span><span class="nt-new">View</span></div>' +
+        '<p class="my-review-title">' + esc(fmtJoined(sent.month)) + ' · ' + esc(score) + '</p>' +
+        (sent.sent.note ? '<p class="my-review-copy">' + esc(sent.sent.note) + '</p>' : "") +
+        '<span class="my-review-foot">Open your evaluation</span></button>');
+    }
+    if(latestError){
+      var note = String(latestError.note || "");
+      if(note.length > 180) note = note.slice(0, 177) + "...";
+      items.push('<button class="nt-card my-review-card" type="button" data-review-tab="errors">' +
+        '<div class="nt-meta"><span class="nt-chip">Mistake</span><span class="nt-new">View</span></div>' +
+        '<p class="my-review-title">' + esc(latestError.severity || "New") +
+          (latestError.category ? " · " + esc(latestError.category) : "") + '</p>' +
+        '<p class="my-review-copy">' + esc(note) + '</p>' +
+        '<span class="my-review-foot">' + esc(plural(errors.length, "mistake")) + ' · ' + esc(fmtDateTime(latestError.createdAt)) + '</span></button>');
+    }
+    cards.innerHTML = items.join("");
+    inbox.hidden = !items.length;
+  }
+  $("#myReviewCards").addEventListener("click", function(e){
+    var card = e.target.closest("[data-review-tab]");
+    if(!card) return;
+    myEvTab = card.getAttribute("data-review-tab") === "errors" ? "errors" : "eval";
+    handleAction("myeval");
+  });
   /* ----- Employee: Mistakes -----
      Every mistake a Manager logged for this person (up_errors, matched on agentId), newest first. Logging a mistake is all it takes:
      there is no separate "send" step. The deduction flag follows the Manager's table live, and a new entry raises one notification
@@ -14901,7 +14955,7 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
         '<div class="myerr-meta">' +
           (e.phone ? "<div><small>Customer phone</small>" + esc(e.phone) + "</div>" : "") +
           "<div><small>Deduction</small>" + (e.deducted ? '<span class="badge badge-public">Deduction applied</span>' : "No deduction") + "</div>" +
-          "<div><small>Logged by</small>" + esc(e.byName || "your manager") + " &middot; " + esc(fmtDateTime(e.createdAt)) + "</div>" +
+          "<div><small>Logged</small>" + esc(fmtDateTime(e.createdAt)) + "</div>" +
         "</div></div>";
     }).join("");
   }
@@ -14952,8 +15006,8 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
         '<div class="myeval-total"><span>Total score</span><b>' + got + " / " + poss + " &middot; " + pct + "%</b></div>" +
         '<div class="myeval-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></div>' +
         (rows ? '<ul class="myeval-crit">' + rows + "</ul>" : "") +
-        (sn.note ? '<div class="myeval-note"><b>Note from ' + esc(sn.byName || "your manager") + "</b><p>" + esc(sn.note) + "</p></div>" : "") +
-        '<p class="field-hint myeval-foot">Sent by ' + esc(sn.byName || "your manager") + " &middot; " + esc(evalWhen(sn.at)) + (sn.n > 1 ? " &middot; updated" : "") + "</p>" +
+        (sn.note ? '<div class="myeval-note"><b>Note</b><p>' + esc(sn.note) + "</p></div>" : "") +
+        '<p class="field-hint myeval-foot">Received ' + esc(evalWhen(sn.at)) + (sn.n > 1 ? " &middot; updated" : "") + "</p>" +
       "</div>";
     }).join("");
   }
@@ -14970,12 +15024,13 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     store.set(k, String(fresh[fresh.length - 1].sent.at));   // remembered first, so nothing is ever shown twice
     fresh.forEach(function(e){
       var sn = e.sent;
-      notify((sn.byName || "Your manager") + " sent you your evaluation for " + fmtJoined(e.month) + ": " + (Number(sn.got) || 0) + " / " + (Number(sn.possible) || 0) + "." + (sn.note ? " There is a note for you." : ""),
+      notify("Your evaluation for " + fmtJoined(e.month) + " is ready. Open the card on Home to view it.",
              sn.n > 1 ? "Evaluation updated" : "Evaluation received");
     });
   }
   function evalOnStorage(){
     evalProcessSent();
+    if(currentUser) renderHome();
     if(currentUser && !$("#dashMyEval").hidden) renderMyEval();
     else if(currentUser) syncMyEvCounts();
   }
@@ -15002,13 +15057,15 @@ html:root:root body .icon-btn .dot{background:#E5484D;width:10px;height:10px;top
     fresh.forEach(function(e){
       var note = String(e.note || "").replace(/\s+/g, " ").trim();
       if(note.length > 90) note = note.slice(0, 87) + "...";
-      notify((e.byName || "Your manager") + " logged a " + String(e.severity || "").toLowerCase() + " mistake for you" + (e.category ? " (" + e.category + ")" : "") + ": " + note,
+      notify("A " + String(e.severity || "").toLowerCase() + " mistake" + (e.category ? " (" + e.category + ")" : "") +
+             " was logged for you. Open the card on Home to see the details.",
              "Mistake logged");
     });
     if(fresh.length) myEvTab = "errors";   // the page opens on the new mistake
   }
   function errOnStorage(){
     errProcessNew();
+    if(currentUser) renderHome();
     if(currentUser && !$("#dashMyEval").hidden) renderMyEval();
     else syncMyEvCounts();
   }
